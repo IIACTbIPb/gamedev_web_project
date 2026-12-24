@@ -1,6 +1,18 @@
-node_modules
-apps/server/dist
-apps/client/dist
-packages/shared/dist
+# Зависимости и артефакты сборки: в образе они создаются заново.
+# **/ обязателен: без него исключается только папка в корне.
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+
+# Локальные настройки: переменные передаются через build-arg и environment
+**/.env
+**/.env.*
+
+# Не нужно для сборки
 .git
-.turbo
+.agents
+.claude
+.vscode
+apps/client/assets-src

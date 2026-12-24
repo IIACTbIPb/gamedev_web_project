@@ -1,0 +1,27 @@
+.tracker {
+  position: absolute;
+  top: 240px;
+  right: 20px;
+  z-index: 800;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 250px;
+  margin: 0;
+  padding: 0;
+  color: white;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.85rem;
+  list-style: none;
+  text-shadow: 0 1px 3px black;
+  pointer-events: none;
+}
+
+.title {
+  color: #ffd76a;
+  font-weight: 700;
+}
+
+.done {
+  color: #8fe39a;
+}

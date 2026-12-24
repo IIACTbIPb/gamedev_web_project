@@ -14,3 +14,5 @@ build/
 npm-debug.log*
 pnpm-debug.log*
 .DS_Store
+# Ярлыки на .agents/skills: их создаёт установщик навыков
+.claude/skills/

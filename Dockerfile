@@ -1,51 +1,53 @@
-# ==========================================
-# ЭТАП 1: Builder (Сборка проекта)
-# ==========================================
-FROM node:22-alpine AS builder
+# Образ игрового сервера. Собирается из корня монорепозитория:
+#   docker build -t game-server .
 
-# Создаем папку внутри контейнера
+# ==========================================
+# База: Node + pnpm версии из поля packageManager
+# ==========================================
+FROM node:22-alpine AS base
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /app
+# Манифесты копируем отдельно от исходников: пока они не изменились,
+# слой с установленными зависимостями берётся из кэша.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/server/package.json ./apps/server/
+COPY packages/shared/package.json ./packages/shared/
+RUN corepack enable && corepack install
 
-# Копируем главные конфиги монорепозитория
-COPY package*.json ./
-COPY turbo.json ./
-
-# Копируем package.json сервера и shared (чтобы npm install понял структуру)
-COPY apps/server/package*.json ./apps/server/
-COPY packages/shared/package*.json ./packages/shared/
-
-# Устанавливаем ВСЕ зависимости (включая devDependencies для компилятора tsc)
-RUN npm install
-
-# Теперь копируем сами исходники (клиент мы исключили в .dockerignore)
+# ==========================================
+# Сборка: нужны и devDependencies (nest, tsc)
+# ==========================================
+FROM base AS builder
+# "server..." — сервер и всё, от чего он зависит (shared)
+RUN pnpm install --frozen-lockfile --filter "server..."
 COPY apps/server ./apps/server
 COPY packages/shared ./packages/shared
-
-# МАГИЯ TURBO: Собираем сервер. 
-# Флаг ... означает "собери сервер и все пакеты, от которых он зависит" (т.е. shared)
-RUN npx turbo run build --filter=server...
+RUN pnpm --filter "server..." run build
 
 # ==========================================
-# ЭТАП 2: Runner (Легкий продакшен-образ)
+# Только продакшен-зависимости
+# ==========================================
+FROM base AS prod-deps
+RUN pnpm install --frozen-lockfile --prod --filter "server..."
+
+# ==========================================
+# Итоговый образ
 # ==========================================
 FROM node:22-alpine AS runner
-
+ENV NODE_ENV=production
 WORKDIR /app
 
-# Копируем только необходимые файлы из первого этапа
-COPY --from=builder /app/package*.json ./
-COPY --from=builder /app/node_modules ./node_modules
-
-# Копируем скомпилированный shared
-COPY --from=builder /app/packages/shared/package.json ./packages/shared/
+# pnpm связывает пакеты симлинками (apps/server/node_modules -> node_modules/.pnpm
+# и packages/shared), поэтому переносим дерево целиком, с теми же путями.
+COPY --from=prod-deps /app ./
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-
-# Копируем скомпилированный сервер
-COPY --from=builder /app/apps/server/package.json ./apps/server/
 COPY --from=builder /app/apps/server/dist ./apps/server/dist
+# Миграции сервер накатывает сам при запуске.
+COPY apps/server/drizzle ./apps/server/drizzle
 
-# Открываем порт, на котором работает NestJS (судя по логам, это 3001)
+USER node
+
+# Настройки при запуске: DATABASE_URL (обязательна), PORT (3001) и CORS_ORIGIN (*)
 EXPOSE 3001
 
-# Указываем команду запуска скомпилированного main.js
 CMD ["node", "apps/server/dist/main.js"]

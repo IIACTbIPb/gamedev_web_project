@@ -1,0 +1,148 @@
+/**
+ * Готовит тяжёлые исходные модели к вебу: assets-src/*.glb → public/*.glb
+ *
+ * Запуск: pnpm --filter client assets:optimize
+ * Новую модель достаточно положить в assets-src и добавить строку в MODELS.
+ */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
+import { dedup, meshopt, prune, resample, simplify, weld } from '@gltf-transform/functions';
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import sharp from 'sharp';
+import { replaceHead } from './head.mjs';
+import { addHead, fitArmor } from './outfit.mjs';
+import { straightenHead } from './posture.mjs';
+import { prepareCharacter } from './prepare-character.mjs';
+
+/** Границы клипов — секунды исходника: из длинных движений оставлен сам удар. */
+const WARRIOR = {
+  height: 2.9,
+  yaw: -90,
+  hips: 'Hip',
+  // Запястья генератор поставил на 6–10 см мимо руки, локти — на 1–2 см. Места сняты с сетки.
+  joints: {
+    L_Forearm: [0, 0.684, -0.16],
+    R_Forearm: [-0.054, 0.684, 0.156],
+    L_Hand: [0.046, 0.555, -0.187],
+    R_Hand: [-0.015, 0.555, 0.188],
+  },
+  // На арте герой смотрит исподлобья, и генератор вылепил голову опущенной, повёрнутой
+  // и сдвинутой влево. Углы сняты с плоскости симметрии головы.
+  head: { back: 13, left: -11, right: 0.004 },
+  // Голова сгенерирована отдельно по портрету; размер и место подобраны по глазам и подбородку.
+  newHead: {
+    file: 'heroes/heads/warrior.glb',
+    scale: 0.143,
+    eyes: [0.441, 0.9274],
+    forward: 0.0115,
+    middle: 0.0091,
+  },
+  // Кулаки всегда сжаты, как на арте.
+  rigid: /_(Hand|Thumb|Index|Mid|Ring|Pinky)/,
+  clips: {
+    // Ноги на ширине плеч, как в исходной позе; дышит только верх тела.
+    Idle: {
+      source: 'idle.001',
+      root: 'keep',
+      arms: { pitch: -6, out: 18, bend: 28, lowerOut: 9 },
+      // Исходное движение выкручивает правое плечо вперёд, а корпус заваливает.
+      level: { bones: /^(Waist|Spine|Neck|Head$)|Clavicle/, chestLeft: 6, sway: 0.5 },
+      rigid: /^(BoneRoot|Hip|Pelvis)$|_(Thigh|Calf|Knee|Foot|Toe)/,
+    },
+    Walk: {
+      source: 'walk.001',
+      root: 'loop',
+      cycles: 2,
+      spreadLegs: 3,
+      level: { bones: /Clavicle/ },
+      arms: { pitch: [-28, 14], out: 17, bend: [18, 34], lowerOut: [9, 0] },
+    },
+    // Построен по видео Metin2. Скорость — moveSpeed класса: опорная стопа не скользит.
+    Run: { build: 'run', speed: 6, duration: 16 / 30 },
+    Jump: { source: 'jump.001', to: 0.28, root: 'pin' },
+    Punch: { source: 'box_01.001', from: 0.28, to: 1.1, root: 'lock' },
+    // Удар ногой в исходнике направлен влево — доворачиваем вперёд.
+    Kick: { source: 'front_kick_01.001', from: 0.64, to: 1.85, root: 'lock', yaw: -90 },
+    Hit: { source: 'hit_to_body_01.001', from: 0.1, to: 0.92, root: 'lock' },
+    Death: { source: 'fall.001', from: 0.95, to: 2.5, root: 'keep' },
+  },
+};
+
+/**
+ * simplifyRatio — доля треугольников, которую оставляем (1 — не упрощать).
+ * character — подгонка персонажа, см. prepare-character.mjs.
+ * armor — доспех героя, см. outfit.mjs: на чей скелет надеть и где у доспеха запястья.
+ */
+const MODELS = [
+  { file: 'WarriorMetin.glb', simplifyRatio: 0.04, textureSize: 1024 },
+  { file: 'Pathfinder.glb', simplifyRatio: 1, textureSize: 1024 },
+  // Текстура головы лежит под текстурой тела, отсюда высота вдвое больше ширины: 1024×2048.
+  { file: 'heroes/warrior.glb', simplifyRatio: 1, textureSize: 2048, character: WARRIOR },
+  {
+    file: 'heroes/armor/warrior-10.glb',
+    simplifyRatio: 1,
+    textureSize: 1024,
+    armor: {
+      hero: 'heroes/warrior.glb',
+      joints: WARRIOR.joints,
+      head: WARRIOR.head,
+      wrists: { L_Hand: [0.093, 0.577, -0.216], R_Hand: [0.07, 0.645, 0.214] },
+      // Сняты сравнением левого наплечника с отражением правого.
+      pauldrons: { turn: 3.6, roll: 1.5, pitch: 2.6, forward: 0.0075, up: -0.0035 },
+    },
+  },
+];
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
+
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+  'meshopt.decoder': MeshoptDecoder,
+  'meshopt.encoder': MeshoptEncoder,
+});
+
+// Можно перечислить файлы: node scripts/optimize-models.mjs heroes/warrior.glb
+const only = process.argv.slice(2);
+
+const readSource = (file) => io.read(path.join(root, 'assets-src', file));
+
+for (const { file, simplifyRatio, textureSize, character, armor } of MODELS) {
+  if (only.length > 0 && !only.includes(file)) continue;
+  const source = await readSource(file);
+  const document = armor ? await readSource(armor.hero) : source;
+  if (character?.newHead) {
+    const { newHead, head } = character;
+    const { file: headFile, ...placement } = newHead;
+    await document.transform(replaceHead(await readSource(headFile), { ...placement, head }));
+  }
+  if (armor) await document.transform(fitArmor(source, armor), prune());
+
+  // Текстуры перекодируем первыми: у части исходников повреждены JPEG-маркеры,
+  // на которых спотыкаются остальные преобразования.
+  document.createExtension(EXTTextureWebP).setRequired(true);
+  for (const texture of document.getRoot().listTextures()) {
+    const image = await sharp(texture.getImage(), { failOn: 'none' })
+      .resize(textureSize, textureSize, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 85 })
+      .toBuffer();
+    texture.setImage(image).setMimeType('image/webp');
+  }
+
+  await document.transform(
+    ...(character ? [addHead(), straightenHead(character.head), prepareCharacter(character)] : []),
+    dedup(),
+    weld(),
+    ...(simplifyRatio < 1
+      ? [simplify({ simplifier: MeshoptSimplifier, ratio: simplifyRatio, error: 0.01 })]
+      : []),
+    resample(),
+    prune(),
+    meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+  );
+
+  await io.write(path.join(root, 'public', file), document);
+  console.log(`✔ ${file}`);
+}

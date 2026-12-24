@@ -1,20 +1,26 @@
+# Образ клиента: статика Vite за Nginx. Собирается из корня монорепозитория:
+#   docker build -f Dockerfile.client --build-arg VITE_SOCKET_URL=https://api.example.com -t game-client .
+
 # ЭТАП 1: Сборка фронтенда
 FROM node:22-alpine AS builder
-
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /app
 
-COPY package*.json turbo.json ./
-COPY apps/client/package*.json ./apps/client/
-COPY packages/shared/package*.json ./packages/shared/
+# Манифесты отдельно от исходников, чтобы зависимости брались из кэша
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/client/package.json ./apps/client/
+COPY packages/shared/package.json ./packages/shared/
+RUN corepack enable && corepack install
+RUN pnpm install --frozen-lockfile --filter "client..."
 
-RUN npm install
-
-# Копируем исходники (теперь нам нужен клиент)
 COPY apps/client ./apps/client
 COPY packages/shared ./packages/shared
 
-# Собираем клиент (Vite превратит его в статику)
-RUN npx turbo run build --filter=client...
+# Адрес сервера вшивается в бандл при сборке. По нему подключается браузер игрока,
+# поэтому нужен внешний адрес, а не имя сервиса из docker-compose.
+ARG VITE_SOCKET_URL=http://localhost:3001
+ENV VITE_SOCKET_URL=$VITE_SOCKET_URL
+RUN pnpm --filter "client..." run build
 
 # ЭТАП 2: Легкий Nginx сервер для раздачи игры
 FROM nginx:alpine

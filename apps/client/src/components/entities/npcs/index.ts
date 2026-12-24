@@ -1,1 +1,0 @@
-export { PathfinderNPC } from './PathfinderNPC';
