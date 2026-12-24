@@ -28,6 +28,13 @@ const WARRIOR = {
     L_Hand: [0.046, 0.555, -0.187],
     R_Hand: [-0.015, 0.555, 0.188],
   },
+  // Развороты исходной позы, подобраны по сетке; у нового героя снимутся сами, см. stance.mjs.
+  stance: {
+    L_: { knee: 22, shin: 8, foot: 20 },
+    R_: { knee: 28, shin: 14, foot: 40 },
+    hips: 6,
+    chest: 4,
+  },
   // На арте герой смотрит исподлобья, и генератор вылепил голову опущенной, повёрнутой
   // и сдвинутой влево. Углы сняты с плоскости симметрии головы.
   head: { back: 13, left: -11, right: 0.004 },
@@ -73,7 +80,9 @@ const WARRIOR = {
 /**
  * simplifyRatio — доля треугольников, которую оставляем (1 — не упрощать).
  * character — подгонка персонажа, см. prepare-character.mjs.
- * armor — доспех героя, см. outfit.mjs: на чей скелет надеть и где у доспеха запястья.
+ * armor — доспех героя, см. outfit.mjs: `hero` — файл героя из этого же списка, его суставы,
+ *   голова и стойка подставятся сами; `wrists` — где у доспеха запястья. Для открытой шеи
+ *   укажите `collar: 'open'`, для кривых наплечников — `pauldrons`.
  */
 const MODELS = [
   { file: 'WarriorMetin.glb', simplifyRatio: 0.04, textureSize: 1024 },
@@ -86,8 +95,6 @@ const MODELS = [
     textureSize: 1024,
     armor: {
       hero: 'heroes/warrior.glb',
-      joints: WARRIOR.joints,
-      head: WARRIOR.head,
       wrists: { L_Hand: [0.093, 0.577, -0.216], R_Hand: [0.07, 0.645, 0.214] },
       // Сняты сравнением левого наплечника с отражением правого.
       pauldrons: { turn: 3.6, roll: 1.5, pitch: 2.6, forward: 0.0075, up: -0.0035 },
@@ -109,16 +116,21 @@ const only = process.argv.slice(2);
 
 const readSource = (file) => io.read(path.join(root, 'assets-src', file));
 
+const findHero = (file) => {
+  const hero = MODELS.find((model) => model.file === file)?.character;
+  if (!hero) throw new Error(`Доспех ждёт героя «${file}», а в MODELS его нет`);
+  return hero;
+};
+
 for (const { file, simplifyRatio, textureSize, character, armor } of MODELS) {
   if (only.length > 0 && !only.includes(file)) continue;
   const source = await readSource(file);
   const document = armor ? await readSource(armor.hero) : source;
-  if (character?.newHead) {
-    const { newHead, head } = character;
-    const { file: headFile, ...placement } = newHead;
-    await document.transform(replaceHead(await readSource(headFile), { ...placement, head }));
-  }
-  if (armor) await document.transform(fitArmor(source, armor), prune());
+  const hero = armor ? findHero(armor.hero) : character;
+  const heroHead = hero?.newHead && (await readSource(hero.newHead.file));
+  if (character && heroHead)
+    await document.transform(replaceHead(heroHead, { ...hero.newHead, head: hero.head }));
+  if (armor) await document.transform(fitArmor(source, { ...armor, hero, heroHead }), prune());
 
   // Текстуры перекодируем первыми: у части исходников повреждены JPEG-маркеры,
   // на которых спотыкаются остальные преобразования.

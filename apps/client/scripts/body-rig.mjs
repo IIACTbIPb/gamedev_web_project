@@ -9,17 +9,6 @@ import { setWorldRotation, worldMatrix, worldPosition, worldRotation } from './s
  * персонажа, углы в градусах.
  */
 
-/**
- * Как модель развёрнута в исходной позе, сняты с сетки: ноги — наружу, таз и грудь —
- * вправо. Всё это выпрямляется, поэтому нулевые углы — это «смотрит ровно вперёд».
- */
-export const BIND_TURN = {
-  L_: { knee: 22, shin: 8, foot: 20 },
-  R_: { knee: 28, shin: 14, foot: 40 },
-  hips: 6,
-  chest: 4,
-};
-
 const DEGREES = Math.PI / 180;
 const FORWARD = new Vector3(1, 0, 0);
 const UP = new Vector3(0, 1, 0);
@@ -42,8 +31,10 @@ const basis = (axis, front) => {
  * Создавать, пока скелет стоит в исходной позе.
  *
  * @param size метров в единице исходника
+ * @param stance как модель развёрнута в исходной позе, см. stance.mjs. Развороты выпрямляются,
+ *   поэтому нулевые углы — это «смотрит ровно вперёд»
  */
-export const createBodyRig = (nodes, size) => {
+export const createBodyRig = (nodes, size, stance) => {
   const find = (name) => nodes.find((node) => node.getName() === name);
   const bindRotation = new Map(nodes.map((node) => [node, worldRotation(node)]));
   const turnFromBind = (node, turn) =>
@@ -57,7 +48,7 @@ export const createBodyRig = (nodes, size) => {
 
   const createLeg = (prefix) => {
     const outward = prefix === 'L_' ? 1 : -1;
-    const turns = BIND_TURN[prefix];
+    const turns = stance[prefix];
     const [thigh, calf, foot, toe] = ['Thigh', 'Calf', 'Foot', 'ToeBase'].map((name) =>
       find(prefix + name),
     );
@@ -95,8 +86,8 @@ export const createBodyRig = (nodes, size) => {
      * @param hipsTurn, chestTurn, headTurn повороты относительно «ровно вперёд»
      */
     poseTorso({ forward = 0, up = 0, left = 0, hipsTurn, chestTurn, headTurn }) {
-      const lower = hipsTurn.clone().multiply(yawTurn(BIND_TURN.hips));
-      const upper = chestTurn.clone().multiply(yawTurn(BIND_TURN.chest));
+      const lower = hipsTurn.clone().multiply(yawTurn(stance.hips));
+      const upper = chestTurn.clone().multiply(yawTurn(stance.chest));
       const place = hipsBind.clone().add(new Vector3(forward, up, -left).divideScalar(size));
       turnFromBind(hips, lower);
       hips.setTranslation(place.applyMatrix4(worldMatrix(hips.getParentNode()).invert()).toArray());

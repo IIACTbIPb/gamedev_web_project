@@ -1,5 +1,5 @@
 import { MAX_REFINE } from '@game/shared';
-import { armorSparks } from '@/content/armorSparks';
+import { ARMOR_SPARKS } from '@/content/armorSparks';
 import { STATUS_VIEWS } from '@/content/statuses';
 import { updateShine } from '@/engine/materials/shine';
 import type { TrailDefinition } from '@/engine/vfx/types';
@@ -45,13 +45,13 @@ const emitTrails: System = ({ now, delta }) => {
 };
 
 const emitArmorSparks: System = ({ now, delta }) => {
-  const steps = countSteps(armorSparks, now, delta);
-  if (steps === 0) return;
   for (const entity of world.query(Outfit, Health, Position)) {
     const { armor } = entity.get(Outfit)!.equipment;
     if (armor?.refine !== MAX_REFINE || entity.get(Health)!.hp <= 0) continue;
     if (isHidden(entity, now)) continue;
-    for (let i = 0; i < steps; i++) armorSparks.emit(vfx.particles, entity.get(Position)!, false);
+    const sparks = ARMOR_SPARKS[armor.itemId];
+    for (let i = countSteps(sparks, now, delta); i > 0; i--)
+      sparks.emit(vfx.particles, entity.get(Position)!, false);
   }
 };
 

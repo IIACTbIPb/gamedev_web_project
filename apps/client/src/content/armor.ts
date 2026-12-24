@@ -8,17 +8,29 @@ export interface ArmorView {
   url: string;
   /** Цвет свечения высокой заточки. */
   glow: string;
+  /** Цвета искр предельной заточки. */
+  sparks: readonly string[];
+  /**
+   * Из чего сделан доспех. Заточка превращает сталь в полированный металл; у `cloth` стали
+   * мало, поэтому там переливается ещё и сама ткань.
+   */
+  fabric: 'steel' | 'cloth';
 }
 
 export const ARMOR_VIEWS: Record<EquipItemId, ArmorView> = {
-  warriorArmor10: { url: '/heroes/armor/warrior-10.glb', glow: '#ff5a2a' },
+  warriorArmor10: {
+    url: '/heroes/armor/warrior-10.glb',
+    glow: '#ff5a2a',
+    sparks: ['#ffb347', '#ff7a2a', '#ffe2a8'],
+    fabric: 'steel',
+  },
 };
 
 /** Как доспех выглядит при заточке, доли от 0 до 1. */
 export interface RefineLook {
   /** Насколько весь доспех светлее. */
   polish: number;
-  /** Полированный металл: отражения и отблески на стали. */
+  /** Полированный металл: отражения и отблески на стали, переливы на ткани. */
   metal: number;
   /** Свечение по краям. */
   glow: number;

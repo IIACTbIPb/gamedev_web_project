@@ -11,6 +11,16 @@ export const worldRotation = (node) => {
   return rotation;
 };
 
+/**
+ * Высоты у шеи в сборке заданы для Воина. У героя другого сложения они сдвигаются вместе с
+ * шеей: `getLevel(position)` — высота точки, как если бы её мерили на Воине.
+ */
+const WARRIOR_NECK = 0.8596384264178092;
+export const createNeckLevel =
+  (neck) =>
+  ({ y }) =>
+    y - neck.y + WARRIOR_NECK;
+
 export const setWorldRotation = (node, rotation) =>
   node.setRotation(
     worldRotation(node.getParentNode()).invert().multiply(rotation).normalize().toArray(),

@@ -1,7 +1,7 @@
 import { Matrix4, Triangle, Vector3 } from 'three';
 import sharp from 'sharp';
 import { createHeadTurn, getHeadShare } from './posture.mjs';
-import { worldMatrix, worldPosition } from './skeleton.mjs';
+import { createNeckLevel, worldMatrix, worldPosition } from './skeleton.mjs';
 
 /**
  * Голова героя. На модели в полный рост генератор отводит ей пару сотен граней и клочок
@@ -17,8 +17,6 @@ const FLEX = 0.024;
 /** Насколько шире новой шеи срезается старая: по этому зазору шеи сшиваются. */
 const GAP = 0.006;
 const SKIN_ROUGHNESS = 0.62;
-/** Место для полосы шва на текстуре тела — там, где были волосы прежней головы. */
-const SEAM = { left: 0.785, right: 0.87, top: 0.555, bottom: 0.63 };
 
 const fade = (from, to, value) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
@@ -31,7 +29,7 @@ const readAccessor = (accessor) =>
 const toTriangles = (indices) =>
   Array.from({ length: indices.length / 3 }, (_, i) => [...indices.slice(i * 3, i * 3 + 3)]);
 
-const readImage = async (texture, width, height) => {
+export const readImage = async (texture, width, height) => {
   const { data, info } = await sharp(texture.getImage(), { failOn: 'none' })
     .resize(width, height, { fit: 'fill' })
     .removeAlpha()
@@ -86,7 +84,8 @@ const readBody = (document, head) => {
     };
   });
   const triangles = toTriangles(primitive.getIndices().getArray());
-  return { primitive, names, turns, toWorld, vertices, triangles };
+  const neck = worldPosition(joints[names.indexOf('NeckTwist01')]);
+  return { primitive, names, neck, turns, toWorld, vertices, triangles };
 };
 
 /** Новая голова, приставленная к телу: `eyes` — высота глаз у неё и у героя. */
@@ -176,7 +175,7 @@ const findEdge = ({ vertices, triangles }, isNear = () => true) => {
 };
 
 /** Ближайшее место на поверхности: точка, её треугольник и доли вершин. */
-const createSurface = (vertices, triangles) => {
+export const createSurface = (vertices, triangles) => {
   const shapes = triangles.map((corners) => ({
     corners,
     shape: new Triangle(...corners.map((i) => vertices[i].position)),
@@ -195,7 +194,7 @@ const createSurface = (vertices, triangles) => {
 };
 
 /** Четыре самые весомые кости: доля `amount` отдаётся голове, остальное — как у шеи рядом. */
-const mixBones = ({ corners, shares }, headBone, amount) => {
+export const mixBones = ({ corners, shares }, headBone, amount) => {
   const total = new Map([[headBone, amount]]);
   corners.forEach(({ bones, weights }, k) =>
     bones.forEach((bone, slot) => {
@@ -212,7 +211,7 @@ const mixBones = ({ corners, shares }, headBone, amount) => {
 const isSkin = ([red, green, blue]) => red > 70 && red > green * 1.25 && green > blue * 1.1;
 
 /** Средний цвет кожи у шеи — по нему тон новой головы подгоняется под тело. */
-const averageSkin = (vertices, image, isNear) => {
+export const averageSkin = (vertices, image, isNear) => {
   const colors = vertices
     .filter(({ position }) => isNear(position))
     .map(({ uv }) => image.sample(...uv))
@@ -227,7 +226,7 @@ const getSkinShare = ([red, green, blue]) =>
   fade(1.05, 1.25, green / Math.max(1, blue));
 
 /** Подгоняет тон кожи головы под тело. */
-const matchTone = ({ data, channels }, ours, theirs) => {
+export const matchTone = ({ data, channels }, ours, theirs) => {
   const tone = ours.map((value, k) => value / theirs[k]);
   for (let i = 0; i < data.length; i += channels) {
     const color = [data[i], data[i + 1], data[i + 2]];
@@ -239,19 +238,88 @@ const matchTone = ({ data, channels }, ours, theirs) => {
 };
 
 /** Делает кожу одинаково матовой: у тела она блестела как мокрая, и на шее была граница. */
-const matchGloss = (roughness, colors) => {
+export const matchGloss = (roughness, colors, level = SKIN_ROUGHNESS * 255) => {
   const { data, channels } = roughness;
   for (let i = 0; i < data.length; i += channels) {
     const pixel = (i / channels) * colors.channels;
     const amount = getSkinShare(colors.data.subarray(pixel, pixel + 3));
-    data[i + 1] = Math.round(data[i + 1] + (SKIN_ROUGHNESS * 255 - data[i + 1]) * amount);
+    data[i + 1] = Math.round(data[i + 1] + (level - data[i + 1]) * amount);
   }
 };
 
+/** Полоса шва на текстуре тела: доли её ширины и высоты. */
+const SEAM_SIZE = { width: 0.085, height: 0.075, margin: 0.006 };
+/**
+ * Ищет на текстуре тела место для полосы шва: после среза головы её волосы и лицо
+ * свободны. Из подходящих мест берётся самое удалённое от занятых.
+ */
+const findSeamPlace = (vertices, triangles) => {
+  const size = 256;
+  const busy = new Uint8Array(size * size);
+  for (const corners of triangles) {
+    const [a, b, c] = corners.map((i) => vertices[i].uv.map((value) => value * size));
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    const range = (axis) => [
+      Math.max(0, Math.floor(Math.min(a[axis], b[axis], c[axis]))),
+      Math.min(size - 1, Math.floor(Math.max(a[axis], b[axis], c[axis]))),
+    ];
+    const [[left, right], [top, bottom]] = [range(0), range(1)];
+    // Клетка занята, если треугольник хотя бы близко: пара точек запаса не помешает.
+    const margin = Math.abs(area) < 1e-9 ? -Infinity : -1.5 / Math.sqrt(Math.abs(area));
+    for (let y = top; y <= bottom; y++)
+      for (let x = left; x <= right; x++) {
+        const [u, v] = [x + 0.5, y + 0.5];
+        const second = ((u - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (v - a[1])) / area;
+        const third = ((b[0] - a[0]) * (v - a[1]) - (u - a[0]) * (b[1] - a[1])) / area;
+        if (margin === -Infinity || Math.min(1 - second - third, second, third) >= margin)
+          busy[y * size + x] = 1;
+      }
+  }
+  // Сумма занятых клеток в прямоугольнике — за четыре обращения к таблице.
+  const sums = new Uint32Array((size + 1) ** 2);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++)
+      sums[(y + 1) * (size + 1) + x + 1] =
+        busy[y * size + x] +
+        sums[y * (size + 1) + x + 1] +
+        sums[(y + 1) * (size + 1) + x] -
+        sums[y * (size + 1) + x];
+  const count = (left, top, right, bottom) =>
+    sums[bottom * (size + 1) + right] -
+    sums[top * (size + 1) + right] -
+    sums[bottom * (size + 1) + left] +
+    sums[top * (size + 1) + left];
+  const [width, height] = [SEAM_SIZE.width, SEAM_SIZE.height].map((value) =>
+    Math.ceil(value * size),
+  );
+  let best = { spare: Math.ceil(SEAM_SIZE.margin * size) - 1 };
+  for (let y = 0; y + height <= size; y++)
+    for (let x = 0; x + width <= size; x++)
+      while (true) {
+        const spare = best.spare + 1;
+        const [left, top, right, bottom] = [
+          x - spare,
+          y - spare,
+          x + width + spare,
+          y + height + spare,
+        ];
+        if (left < 0 || top < 0 || right > size || bottom > size) break;
+        if (count(left, top, right, bottom) > 0) break;
+        best = { spare, x, y };
+      }
+  if (best.x === undefined) throw new Error('На текстуре тела нет места для шва шеи');
+  return {
+    left: best.x / size,
+    right: (best.x + width) / size,
+    top: best.y / size,
+    bottom: (best.y + height) / size,
+  };
+};
+
 /** На полосе шва рельефа нет. */
-const paintFlat = ({ data, width, height, channels }) => {
-  for (let y = Math.floor(SEAM.top * height) - 8; y < SEAM.bottom * height + 8; y++)
-    for (let x = Math.floor(SEAM.left * width) - 8; x < SEAM.right * width + 8; x++)
+const paintFlat = ({ data, width, height, channels }, place) => {
+  for (let y = Math.floor(place.top * height) - 8; y < place.bottom * height + 8; y++)
+    for (let x = Math.floor(place.left * width) - 8; x < place.right * width + 8; x++)
       [128, 128, 255].forEach((value, k) => (data[(y * width + x) * channels + k] = value));
 };
 
@@ -354,7 +422,7 @@ const smoothSeam = ({ faces }, groups) => {
 };
 
 /** Красит полосу шва: сверху цвет новой шеи, снизу — старой. */
-const paintSeam = ({ top, bottom }, upper, lower) => {
+const paintSeam = ({ top, bottom, place }, upper, lower) => {
   const { width, height, channels } = upper;
   const pick = (chain, image, along) => {
     const index = Math.min(chain.length - 2, Math.floor(along * (chain.length - 1)));
@@ -364,8 +432,8 @@ const paintSeam = ({ top, bottom }, upper, lower) => {
     );
     return from.map((value, k) => value + (to[k] - value) * share);
   };
-  const [left, right] = [SEAM.left, SEAM.right].map((u) => Math.round(u * width));
-  const [first, last] = [SEAM.top, SEAM.bottom].map((v) => Math.round(v * height));
+  const [left, right] = [place.left, place.right].map((u) => Math.round(u * width));
+  const [first, last] = [place.top, place.bottom].map((v) => Math.round(v * height));
   const margin = 8;
   // Соседние вершины среза попали на разные пятна: вдоль шеи цвет растушёван.
   const soften = (chain, image, along) => {
@@ -401,6 +469,7 @@ export const replaceHead =
     const body = readBody(document, head);
     const fresh = readHead(headDocument, placement);
     const headBone = body.names.indexOf('Head');
+    const getLevel = createNeckLevel(body.neck);
     const collar = findEdge(fresh).map((i) => fresh.vertices[i]);
     const center = collar
       .reduce((sum, { position }) => sum.add(position), new Vector3())
@@ -419,14 +488,14 @@ export const replaceHead =
       return collar.reduce((a, b) => (difference(a) < difference(b) ? a : b)).position;
     };
     const isOldHead = body.vertices.map(({ position, bones, weights }) => {
-      if (position.y < 0.845 || getRadius(position) > 0.1) return false;
+      if (getLevel(position) < 0.845 || getRadius(position) > 0.1) return false;
       const headWeight = bones.reduce(
         (sum, bone, k) => sum + (HEAD_BONES.test(body.names[bone]) ? weights[k] : 0),
         0,
       );
       return (
         headWeight > 0.6 ||
-        position.y > 0.9 ||
+        getLevel(position) > 0.9 ||
         getRadius(position) < getRadius(getCollar(position)) + GAP ||
         // Спереди над шеей нависает прежняя челюсть.
         (getRadius(position) < 0.065 &&
@@ -437,18 +506,18 @@ export const replaceHead =
     const kept = dropLoosePieces(
       body.vertices,
       body.triangles.filter((corners) => !corners.some((i) => isOldHead[i])),
-      (position) => position.y > 0.84 && getRadius(position) < 0.1,
+      (position) => getLevel(position) > 0.84 && getRadius(position) < 0.1,
     );
     const cutEdge = findEdge(
       { vertices: body.vertices, triangles: kept },
-      (position) => position.y > 0.82 && getRadius(position) < 0.1,
+      (position) => getLevel(position) > 0.82 && getRadius(position) < 0.1,
     ).map((i) => body.vertices[i]);
 
     // У среза новая шея движется как старая, выше — вместе с головой.
     const nearNeck = kept.filter((corners) =>
       corners.every((i) => {
         const { position } = body.vertices[i];
-        return position.y > 0.8 && getRadius(position) < 0.11;
+        return getLevel(position) > 0.8 && getRadius(position) < 0.11;
       }),
     );
     const findOnBody = createSurface(body.vertices, nearNeck);
@@ -466,7 +535,10 @@ export const replaceHead =
       );
     }
 
-    const seam = stitch(collar, cutEdge, center);
+    const seam = {
+      ...stitch(collar, cutEdge, center),
+      place: findSeamPlace(body.vertices, kept),
+    };
     // Все грани полосы обойдены в одну сторону; если это изнанка, переворачиваем разом.
     const outward = seam.faces.reduce((sum, face) => {
       const middle = face.reduce((total, { vertex }) => total.add(vertex.position), new Vector3());
@@ -495,7 +567,7 @@ export const replaceHead =
       }
       if (slot === 'MetallicRoughness')
         [upper, lower].forEach((image, i) => matchGloss(image, colors[i]));
-      if (slot === 'Normal') paintFlat(upper);
+      if (slot === 'Normal') paintFlat(upper, seam.place);
       else paintSeam(seam, upper, lower);
       const image = await sharp(Buffer.concat([upper.data, lower.data]), {
         raw: { width, height: height * 2, channels },
@@ -509,6 +581,7 @@ export const replaceHead =
   };
 
 const writeMesh = (document, { primitive, turns, toWorld, vertices: old }, fresh, kept, seam) => {
+  const { place } = seam;
   const [buffer] = document.getRoot().listBuffers();
   const vertices = [
     ...old.map((vertex) => ({ ...vertex, uv: [vertex.uv[0], vertex.uv[1] / 2] })),
@@ -516,8 +589,8 @@ const writeMesh = (document, { primitive, turns, toWorld, vertices: old }, fresh
     ...seam.faces.flat().map(({ vertex, along, level }) => ({
       ...vertex,
       uv: [
-        SEAM.left + (SEAM.right - SEAM.left) * along,
-        (SEAM.top + (SEAM.bottom - SEAM.top) * level) / 2,
+        place.left + (place.right - place.left) * along,
+        (place.top + (place.bottom - place.top) * level) / 2,
       ],
     })),
   ].map((vertex) => {

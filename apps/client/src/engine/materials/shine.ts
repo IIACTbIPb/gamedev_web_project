@@ -5,6 +5,8 @@ export interface ShineOptions {
   color: string;
   /** Насколько сталь похожа на полированный металл. */
   metal: number;
+  /** Насколько переливается ткань, как шёлк; сталь и кожа не меняются. */
+  silk: number;
   /** Свечение по краям силуэта. */
   glow: number;
   /** Мерцающие точки на металле. */
@@ -30,6 +32,7 @@ const fragmentUniforms = /* glsl */ `
   uniform float uShineTime;
   uniform vec3 uShineColor;
   uniform float uShineMetal;
+  uniform float uShineSilk;
   uniform float uShineGlow;
   uniform float uShineSparkle;
   varying vec2 vShineUv;
@@ -65,6 +68,17 @@ const fragmentShine = /* glsl */ `
     float gleam = pow(max(0.0, dot(reflect(-lamp, normal), view)), 36.0);
     totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * gleam * shineMetal * 0.4;
 
+    // Шёлк: мягкий блик в цвет ткани на складках и медленно плывущий перелив.
+    if (uShineSilk > 0.0) {
+      float warm = smoothstep(1.15, 1.4, diffuseColor.r / max(diffuseColor.g, 0.001));
+      float tan = smoothstep(1.05, 1.25, diffuseColor.g / max(diffuseColor.b, 0.001));
+      float skin = warm * tan * smoothstep(0.03, 0.15, diffuseColor.r);
+      float cloth = (1.0 - shineSteel) * (1.0 - skin) * uShineSilk;
+      vec3 thread = diffuseColor.rgb / max(shineLightest, 0.05);
+      float fold = pow(max(0.0, dot(reflect(-lamp, normal), view)), 7.0);
+      totalEmissiveRadiance += mix(thread, vec3(1.0), 0.25) * cloth * (0.22 * fold + 0.12 * rim);
+    }
+
     vec2 grid = vShineUv * 64.0;
     float seed = fract(sin(dot(floor(grid), vec2(12.9898, 78.233))) * 43758.5453);
     float blink = pow(max(0.0, sin(uShineTime * (1.5 + seed * 3.0) + seed * 60.0)), 20.0);
@@ -90,13 +104,14 @@ const fragmentReflections = /* glsl */ `
 /** Добавляет материалу металл и сияние. Мешу с ним нужен ещё `reflectScene`. */
 export const addShine = (
   material: MeshStandardMaterial,
-  { color, metal, glow, sparkle }: ShineOptions,
+  { color, metal, silk, glow, sparkle }: ShineOptions,
 ): void =>
   patchMaterial(material, 'shine', (shader) => {
     Object.assign(shader.uniforms, {
       uShineTime: time,
       uShineColor: { value: new Color(color) },
       uShineMetal: { value: metal },
+      uShineSilk: { value: silk },
       uShineGlow: { value: glow },
       uShineSparkle: { value: sparkle },
     });

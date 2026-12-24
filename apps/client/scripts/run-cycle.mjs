@@ -109,10 +109,11 @@ const loopCurve = (keys) => {
  * Создавать, пока скелет стоит в исходной позе.
  *
  * @param size  метров в единице исходника
+ * @param stance развороты исходной позы, см. stance.mjs
  * @param speed скорость бега, м/с: с ней опорная стопа не скользит
  */
-export const createRunCycle = (nodes, fixes, { size, speed, duration }) => {
-  const rig = createBodyRig(nodes, size);
+export const createRunCycle = (nodes, fixes, { size, stance, speed, duration }) => {
+  const rig = createBodyRig(nodes, size, stance);
   const pitch = loopCurve(FOOT_PITCH);
   const toePitch = loopCurve(TOE_PITCH);
 

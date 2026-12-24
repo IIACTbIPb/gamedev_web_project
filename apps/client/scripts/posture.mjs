@@ -20,7 +20,7 @@ export const getHeadShare = (name) => {
  * @param left  на сколько градусов повернуть её влево
  * @param right сдвиг вправо в долях роста
  */
-export const createHeadTurn = (pivot, { back, left, right }) => {
+export const createHeadTurn = (pivot, { back = 0, left = 0, right = 0 } = {}) => {
   const turn = pitchTurn(back).multiply(yawTurn(left));
   return (share) =>
     new Matrix4()

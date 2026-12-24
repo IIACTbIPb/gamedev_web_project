@@ -4,6 +4,8 @@ import { closeLoop, createPoseFixes, fitStep } from './pose-fixes.mjs';
 import { createLeveling } from './posture.mjs';
 import { createRunCycle } from './run-cycle.mjs';
 import { moveJoints } from './skeleton.mjs';
+import { readBody } from './skinned-body.mjs';
+import { getStance } from './stance.mjs';
 
 const FRAME_RATE = 30;
 /** Движения, построенные кодом. Бег короткий и быстрый, поэтому ключей ему нужно больше. */
@@ -81,6 +83,7 @@ const bakeCycle = (addTrack, times, bones, hipsNode, pose) => {
  * @param yaw    поворот модели, градусы
  * @param hips   кость, которая несёт перемещение тела
  * @param joints суставы, которые генератор поставил мимо: имя → место в осях исходника
+ * @param stance развороты исходной позы, если снятые с модели неточны, см. stance.mjs
  * @param rigid  кости, которые во всех клипах остаются в исходной позе. Генератор часто
  *   неверно переносит поворот кистей, и предплечье у запястья скручивается в «фантик».
  * @param clips  имя в игре → { source, from, to, root, yaw, rigid, arms, cycles, spreadLegs }
@@ -95,7 +98,7 @@ const bakeCycle = (addTrack, times, bones, hipsNode, pose) => {
  *   `level` — выровнять кости, которые движение перекосило, см. posture.mjs.
  */
 export const prepareCharacter =
-  ({ height, yaw, hips, joints, rigid, clips }) =>
+  ({ height, yaw, hips, joints = {}, stance: knownStance, rigid, clips }) =>
   (document) => {
     const root = document.getRoot();
     const scene = root.listScenes()[0];
@@ -107,6 +110,7 @@ export const prepareCharacter =
     const bounds = getBounds(scene);
     const size = height / (bounds.max[1] - bounds.min[1]);
     moveJoints(root.listSkins()[0], joints);
+    const stance = getStance(readBody(document), knownStance);
     const restHips = new Vector3().setFromMatrixPosition(
       new Matrix4().fromArray(hipsNode.getWorldMatrix()),
     );
@@ -135,7 +139,7 @@ export const prepareCharacter =
           .listSkins()[0]
           .listJoints()
           .filter((node) => !rigid?.test(node.getName()));
-        const pose = create(nodes, fixes, { ...clip, size });
+        const pose = create(nodes, fixes, { ...clip, size, stance });
         bakeCycle(startClip(document, name, times), times, bones, hipsNode, pose);
         continue;
       }
