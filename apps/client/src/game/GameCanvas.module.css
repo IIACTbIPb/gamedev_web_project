@@ -1,0 +1,5 @@
+/* stats.js задаёт позицию инлайном, поэтому нужен !important */
+.stats {
+  top: auto !important;
+  bottom: 0;
+}

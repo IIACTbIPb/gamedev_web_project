@@ -1,13 +1,44 @@
-version: '3.8'
+# Для запуска не на своей машине задайте переменные (в окружении или в файле .env рядом):
+#   VITE_SOCKET_URL — адрес сервера, каким его видит браузер игрока, например http://203.0.113.10:3001
+#   CORS_ORIGIN     — адрес, с которого открывают клиент, например http://203.0.113.10
+#   POSTGRES_PASSWORD — пароль базы (без символов @ : / ?, он попадает в адрес); меняйте до первого запуска
+# После смены VITE_SOCKET_URL клиент нужно пересобрать: docker compose up --build
 
 services:
+  # Игроки, предметы и состояние мира. Порт наружу не открыт: база видна только серверу.
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: game
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-game}
+      POSTGRES_DB: game
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U game"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - game-network
+
   # Наш бэкенд на NestJS
   server:
     build:
       context: .
-      dockerfile: Dockerfile # Использует файл, который мы создали ранее
+      dockerfile: Dockerfile
+    environment:
+      PORT: 3001
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      DATABASE_URL: postgres://game:${POSTGRES_PASSWORD:-game}@database:5432/game
     ports:
       - "3001:3001"
+    depends_on:
+      database:
+        condition: service_healthy
+    # При остановке сервер сохраняет всех игроков: даём ему время.
+    stop_grace_period: 30s
     restart: unless-stopped
     networks:
       - game-network
@@ -17,13 +48,18 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.client
+      args:
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-http://localhost:3001}
     ports:
       - "80:80" # Будет доступен просто по IP твоего сервера
     restart: unless-stopped
     depends_on:
-      - server # Ждет, пока запустится бэкенд
+      - server # Запускается после бэкенда
     networks:
       - game-network
+
+volumes:
+  database:
 
 networks:
   game-network:

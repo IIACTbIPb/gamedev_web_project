@@ -6,6 +6,28 @@ import tseslint from 'typescript-eslint';
 import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
+/** Слои: каждый знает только о тех, что ниже. Нарушение — ошибка линтера, а не договорённость. */
+const LAYERS = ['app', 'ui', 'game', 'state', 'content', 'engine'];
+const layerBoundaries = LAYERS.slice(1).map((layer, index) => ({
+  files: [`src/${layer}/**/*.{ts,tsx}`],
+  rules: {
+    'no-restricted-imports': [
+      'error',
+      {
+        patterns: [
+          {
+            group: LAYERS.slice(0, index + 1).flatMap((upper) => [`@/${upper}`, `**/${upper}/**`]),
+            message: `Слой ${layer} не должен зависеть от слоёв выше.`,
+          },
+          ...(layer === 'engine'
+            ? [{ group: ['@game/shared'], message: 'Движок не знает правил игры.' }]
+            : []),
+        ],
+      },
+    ],
+  },
+}));
+
 export default defineConfig([
   globalIgnores(['dist']),
 
@@ -51,5 +73,11 @@ export default defineConfig([
         },
       ],
     },
+  },
+  ...layerBoundaries,
+  // 3. Скрипты сборки работают в Node, а не в браузере
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: globals.node },
   },
 ]);

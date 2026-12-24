@@ -1,0 +1,127 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  gap: 20px;
+  box-sizing: border-box;
+  padding: 16px;
+  background: rgba(20, 13, 10, 0.92);
+  color: #f0e6d0;
+  font-family: 'Montserrat', sans-serif;
+  user-select: none;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 180px;
+  padding: 8px 0 0 8px;
+}
+
+.hint {
+  margin: 0;
+  color: #b8a888;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.title {
+  margin: 0;
+  color: #ffd76a;
+  font-family: 'Russo One', 'Montserrat', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.frame {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #17242b;
+  border: 2px solid #8a6a3a;
+  border-radius: 8px;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.controls {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  gap: 8px;
+}
+
+.button {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 12px;
+  background: #2c1c14;
+  border: 1px solid #8a6a3a;
+  border-radius: 6px;
+  color: #ffd76a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: #d8b866;
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.85rem;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.safeLine {
+  width: 22px;
+  border-top: 2px dashed #b2ffba;
+}
+
+/* Узкое окно: подписи уходят под карту. */
+@media (max-width: 760px) {
+  .overlay {
+    flex-direction: column-reverse;
+  }
+
+  .side {
+    width: auto;
+  }
+
+  .legend {
+    flex-flow: row wrap;
+    gap: 6px 16px;
+  }
+}

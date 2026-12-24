@@ -15,9 +15,8 @@
     "skipLibCheck": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": [
-        "src/*"
-      ]
+      "@/*": ["src/*"],
+      "@game/shared": ["../../packages/shared/src"]
     },
     /* Bundler mode */
     "moduleResolution": "bundler",
