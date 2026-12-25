@@ -66,7 +66,12 @@ export class ZoneSimulation {
     this.abilities = abilities;
     this.movement = movement;
     this.inventory = new InventorySystem(zone, effects, interest);
-    this.equipment = new EquipmentSystem(zone, this.inventory, interest);
+    this.equipment = new EquipmentSystem(
+      zone,
+      this.inventory,
+      effects,
+      interest,
+    );
     this.respawns = new RespawnSystem(zone, interest);
     const progression = new ProgressionSystem(zone, interest);
     this.trade = new TradeSystem(zone, this.inventory);

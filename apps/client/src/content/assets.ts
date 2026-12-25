@@ -14,7 +14,9 @@ const abilities = [
 ];
 
 export const EFFECTS: ReadonlySet<EffectDefinition> = new Set(
-  abilities.flatMap(({ effect, armed }) => [effect ?? [], armed?.effect ?? []].flat()),
+  abilities.flatMap(({ charge, effect, armed }) =>
+    [charge ?? [], effect ?? [], armed?.effect ?? []].flat(),
+  ),
 );
 
 export const SOUNDS: ReadonlySet<string> = new Set([

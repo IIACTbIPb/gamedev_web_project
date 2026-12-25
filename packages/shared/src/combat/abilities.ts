@@ -14,11 +14,23 @@ export type Delivery =
   | { type: 'self' }
   /** `halfAngle` — половина сектора поражения, радианы. */
   | { type: 'melee'; range: number; halfAngle: number }
+  /**
+   * Волна расходится от героя и ранит каждого, до кого дошла, по одному разу. Стены её держат.
+   * `speed` — метров в секунду.
+   */
+  | { type: 'wave'; range: number; halfAngle: number; speed: number }
+  /**
+   * Вихрь: `duration` секунд ранит всех вокруг героя, каждого по разу. Герой в это время движется,
+   * и круг едет вместе с ним.
+   */
+  | { type: 'whirl'; range: number; duration: number }
   /** Удерживаем — целимся, отпускаем — стреляем. `lifetime` — секунды полёта. */
   | { type: 'projectile'; speed: number; lifetime: number };
 
 export interface AbilityDefinition {
   delivery: Delivery;
+  /** Без оружия в руке навыка нет. */
+  needsWeapon?: boolean;
   /** Применяются к каждой найденной цели в момент контакта. */
   effects: readonly Effect[];
   /** Применяются к самому герою в начале каста. */
@@ -35,5 +47,7 @@ export interface AbilityDefinition {
   launchImpulse?: number;
 }
 
-export const ABILITY_SLOTS = ['primary', 'skill1', 'skill2'] as const;
+/** Навыки на горячих клавишах. */
+export const SKILL_SLOTS = ['skill1', 'skill2', 'skill3', 'skill4'] as const;
+export const ABILITY_SLOTS = ['primary', ...SKILL_SLOTS] as const;
 export type AbilitySlot = (typeof ABILITY_SLOTS)[number];

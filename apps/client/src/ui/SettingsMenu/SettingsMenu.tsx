@@ -64,7 +64,14 @@ export const SettingsMenu = () => {
   };
 
   const formatKey = (keys: string[]) => {
-    return keys.map((k) => k.replace('Key', '').replace('Arrow', '↑')).join(', ');
+    return keys
+      .map((k) =>
+        k
+          .replace(/^(Key|Digit)/, '')
+          .replace('Numpad', 'Num ')
+          .replace('Arrow', '↑'),
+      )
+      .join(', ');
   };
 
   const actionLabels: Record<keyof KeyMap, string> = {
@@ -75,6 +82,8 @@ export const SettingsMenu = () => {
     attack: 'Атака',
     skill1: 'Навык 1',
     skill2: 'Навык 2',
+    skill3: 'Навык 3',
+    skill4: 'Навык 4',
     quickItem: 'Выпить зелье',
     inventory: 'Сумка',
     interact: 'Говорить / рыбачить',

@@ -945,6 +945,130 @@ describe('World', () => {
         });
       });
 
+      describe('волна клинка', () => {
+        const weapon = { itemId: 'crimsonSword10' as const, refine: 0 };
+        const enter = (options?: GameOptions) => {
+          const game = createGame(options);
+          game.enter('w', 'Warrior', at(0), {
+            level: 10,
+            equipment: { weapon },
+          });
+          return game;
+        };
+        const hurt = (game: ReturnType<typeof createGame>) =>
+          game.outbox.of('w', 'healthChanged').map(({ id }) => id);
+
+        it('без меча недоступна', () => {
+          const game = enter();
+          expect(game.cast('w', 'skill2')).toBe(true);
+          game.enter('bare', 'Warrior', at(20), { level: 10 });
+          expect(game.cast('bare', 'skill2')).toBe(false);
+        });
+
+        it('ранит всех перед героем по разу: ближних раньше дальних', () => {
+          const game = enter();
+          const near = game.enter('near', 'Swordsman', at(2), { level: 30 });
+          const far = game.enter('far', 'Swordsman', at(7), { level: 30 });
+          game.enter('behind', 'Swordsman', at(-2), { level: 30 });
+          game.enter('beyond', 'Swordsman', at(9), { level: 30 });
+          game.enter('aside', 'Swordsman', at(1, 5), { level: 30 });
+          game.advance(TICK_MS);
+          game.cast('w', 'skill2');
+          // Пока герой копит энергию, никто не ранен.
+          game.advance(950);
+          expect(hurt(game)).toEqual([]);
+          game.advance(50 + 170);
+          expect(hurt(game)).toEqual([near]);
+          game.advance(1000);
+          expect(hurt(game)).toEqual([near, far]);
+        });
+
+        it('не проходит сквозь стену', () => {
+          const game = enter({
+            village: {
+              level: {
+                ...EMPTY_LEVEL,
+                objects: [{ model: 'wall', at: [0, 3] }],
+              },
+            },
+          });
+          game.enter('s', 'Swordsman', at(6), { level: 30 });
+          game.advance(TICK_MS);
+          game.cast('w', 'skill2');
+          game.advance(2500);
+          expect(hurt(game)).toEqual([]);
+        });
+      });
+
+      it('вихрь меча ранит всех вокруг по разу и едет вместе с героем', () => {
+        const game = createGame();
+        const weapon = { itemId: 'crimsonSword10' as const, refine: 0 };
+        const level = 30;
+        game.enter('w', 'Warrior', at(0), { level: 10, equipment: { weapon } });
+        const front = game.enter('front', 'Swordsman', at(3), { level });
+        const behind = game.enter('behind', 'Swordsman', at(-3), { level });
+        const ahead = game.enter('ahead', 'Swordsman', at(5), { level });
+        game.enter('far', 'Swordsman', at(8), { level });
+        game.enter('bare', 'Warrior', at(40), { level: 10 });
+        game.advance(2000);
+        expect(game.cast('bare', 'skill3')).toBe(false);
+
+        const hurt = () =>
+          game.outbox.of('w', 'healthChanged').map(({ id }) => id);
+        expect(game.cast('w', 'skill3')).toBe(true);
+        game.advance(300);
+        expect(hurt()).toEqual([]);
+        game.advance(150);
+        expect(hurt().sort()).toEqual([front, behind].sort());
+        game.move('w', at(1.5));
+        game.advance(1000);
+        expect(hurt().sort()).toEqual([front, behind, ahead].sort());
+      });
+
+      describe('аура меча', () => {
+        const weapon = { itemId: 'crimsonSword10' as const, refine: 0 };
+        const enter = () => {
+          const game = createGame();
+          const overrides = { level: 10, equipment: { weapon } };
+          game.enter('w', 'Warrior', at(0), overrides);
+          game.enter('s', 'Swordsman', at(2.5), { level: 30 });
+          const swing = () => {
+            const before = game.outbox.of('s', 'healthChanged').length;
+            game.cast('w', 'primary', { step: 0 });
+            game.advance(1500);
+            return -game.outbox.of('s', 'healthChanged')[before].delta;
+          };
+          const statuses = () =>
+            game.outbox
+              .of('w', 'statusesChanged')
+              .at(-1)
+              ?.statuses.map(({ status }) => status);
+          return { game, swing, statuses };
+        };
+
+        it('усиливает удары на время, а потом гаснет', () => {
+          const { game, swing, statuses } = enter();
+          const plain = swing();
+          expect(game.cast('w', 'skill4')).toBe(true);
+          game.advance(1500);
+          expect(statuses()).toEqual(['swordAura']);
+          expect(swing() / plain).toBeCloseTo(1.3, 1);
+          game.advance(40_000);
+          expect(statuses()).toEqual([]);
+          expect(swing()).toBe(plain);
+        });
+
+        it('пропадает вместе со снятым мечом, а без меча не включается', () => {
+          const { game, statuses } = enter();
+          game.cast('w', 'skill4');
+          game.advance(1500);
+          game.world.unequip('w', 'weapon', game.now());
+          expect(statuses()).toEqual([]);
+          game.advance(60_000);
+          expect(game.cast('w', 'skill4')).toBe(false);
+        });
+      });
+
       it('продаётся у кузнеца', () => {
         const game = createGame();
         const [x, z] = getNpc('blacksmith').at;

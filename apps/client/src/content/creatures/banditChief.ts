@@ -22,7 +22,7 @@ export const banditChiefView = defineActorView('BanditChief', {
     skill1: {
       name: 'Рассекающий удар',
       animation: 'Sword_Attack2',
-      sounds: ['/sounds/warrior_skill.mp3'],
+      sounds: ['/sounds/heavy_strike.wav'],
       effect: slashWave,
     },
   },

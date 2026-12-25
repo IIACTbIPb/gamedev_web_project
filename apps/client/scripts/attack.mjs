@@ -1,10 +1,5 @@
-import { Quaternion, Vector3 } from 'three';
-import { createArm } from './arm-solver.mjs';
-import { createBodyRig, pitchTurn, rollTurn, yawTurn } from './body-rig.mjs';
-import { createBodyVolume } from './body-volume.mjs';
 import { openCurve } from './curves.mjs';
-import { GUARD, LEGS, createGuard } from './guard.mjs';
-import { setWorldRotation, worldMatrix, worldPosition, worldRotation } from './skeleton.mjs';
+import { createSwordMotion } from './sword-motion.mjs';
 
 /**
  * Базовая атака мечом: связка из четырёх взмахов по покадровому разбору видео Metin2 (30 к/с).
@@ -192,16 +187,11 @@ const FREE_HAND = [
 ];
 /** Обе руки на рукояти, секунды. */
 const TWO_HANDED = [1.4, 1.86];
-/** За сколько вторая рука уходит с рукояти, секунды. */
-const LET_GO = 0.12;
-/** На сколько вторая рука ниже по рукояти. */
-const SECOND_GRIP = 0.17;
 
 /**
  * Клинок, как его видит камера из видео: вправо по экрану, вверх и к камере. Она стоит справа
  * спереди от героя.
  */
-const CAMERA = (48 * Math.PI) / 180;
 const BLADE = [
   [0.035, -0.05, 1, 0],
   [0.067, 0.25, 0.9, -0.35],
@@ -272,16 +262,6 @@ const FEET = {
   ],
 };
 
-const smooth = (t) => t * t * (3 - 2 * t);
-const clamp01 = (t) => Math.min(1, Math.max(0, t));
-
-/** Насколько мелко просчитаны руки, замеров в секунду видео. */
-const RATE = 60;
-/** На сколько середина головы выше её кости, метры. */
-const HEAD_MIDDLE = 0.18;
-/** Поднятая рука поднимает и плечо, вынесенная вперёд или назад — уводит его туда же, градусы. */
-const SHRUG = 20;
-const PROTRACT = 22;
 /** Голова: [время, поворот, наклон, крен] в мире, знаки те же. Она идёт за корпусом, чуть позже и
  * не до конца: взгляд ищет противника. */
 const HEAD = [
@@ -313,221 +293,18 @@ const HEAD = [
   [1.83, -1, 26, -4],
   [1.96, -9, 12, 0],
 ];
-/** Таз начинает поворот раньше груди, секунды: удар идёт снизу вверх. */
-const HIPS_LEAD = 0.02;
 
-/** Место, высота и разворот стопы в этот момент. */
-const createFoot = ({ side, forward, out, yaw, kneeOut }) => {
-  const steps = FEET[side];
-  return (at) => {
-    const state = { forward, lift: 0, yaw };
-    for (const step of steps) {
-      if (at <= step.from) break;
-      const t = smooth(clamp01((at - step.from) / (step.till - step.from)));
-      state.forward += (step.to - state.forward) * t;
-      state.yaw += (step.yaw - state.yaw) * t;
-      state.lift = step.lift * Math.sin(Math.PI * t);
-    }
-    return { ...state, out, kneeOut: kneeOut + (state.yaw - yaw) * 0.8 };
-  };
-};
-
-/** Кривые по столбцам таблицы; на концах связки — значения стойки. */
-const track = (rows, guard) =>
-  guard.map((value, i) =>
-    openCurve([[0, value], ...rows.map((row) => [row[0], row[i + 1]]), [END, value]]),
-  );
-
-const DEGREES = Math.PI / 180;
-const FORWARD = new Vector3(1, 0, 0);
-const UP = new Vector3(0, 1, 0);
-const ARMS = [
-  { side: 'L_', outward: 1 },
-  { side: 'R_', outward: -1 },
-];
-/** Руки просчитываются один раз на всю связку, а клипов в ней несколько. */
-const solved = new WeakMap();
-
-const createScene = (nodes, fixes, { size, stance, grip, body }) => {
-  const find = (name) => nodes.find((node) => node.getName() === name);
-  const rig = createBodyRig(nodes, size, stance);
-  const readVolume = createBodyVolume(body, nodes, stance);
-  const head = find('Head');
-  const headCenter = worldPosition(head)
-    .add(new Vector3(0, HEAD_MIDDLE / size, 0))
-    .applyMatrix4(worldMatrix(head).invert());
-  const place = (node) => ({ position: worldPosition(node), rotation: worldRotation(node) });
-  const arms = ARMS.map(({ side, outward }) => {
-    const names = ['Clavicle', 'Upperarm', 'Forearm', 'Hand'];
-    const [clavicle, upper, lower, hand] = names.map((name) => find(side + name));
-    const rest = { clavicle, upper, lower, hand };
-    const places = Object.fromEntries(Object.entries(rest).map(([k, node]) => [k, place(node)]));
-    return {
-      outward,
-      local: clavicle.getRotation(),
-      ...rest,
-      restBody: places.clavicle.rotation.clone().invert(),
-      arm: createArm(places, hand === grip.bone ? grip : undefined),
-    };
-  });
-  const [left, right] = arms;
-  const bladeInHand = grip.blade.clone().applyQuaternion(worldRotation(right.hand).invert());
-
-  // Камера видео: вправо по экрану, вверх, к камере — в осях исходника.
-  const across = new Vector3(Math.sin(CAMERA), 0, -Math.cos(CAMERA));
-  const towards = new Vector3(Math.cos(CAMERA), 0, Math.sin(CAMERA));
-  const toWorld = ([x, y, z]) =>
-    new Vector3(0, y, 0).addScaledVector(across, x).addScaledVector(towards, z);
-  const toScreen = (vector) => [vector.dot(across), vector.y, vector.dot(towards)];
-  /** Вперёд, вверх и влево относительно груди — и обратно. */
-  const toChest = (vector, chest) => {
-    const { x, y, z } = vector.clone().applyQuaternion(chest.clone().invert());
-    return [x, y, -z];
-  };
-  const fromChest = ([x, y, z], chest) => new Vector3(x, y, -z).applyQuaternion(chest);
-  const readBlade = () => bladeInHand.clone().applyQuaternion(worldRotation(right.hand));
-  /** Как ключица повёрнута от исходной позы и где она. */
-  const readShoulder = ({ clavicle, restBody }) => ({
-    body: worldRotation(clavicle).multiply(restBody),
-    clavicle: worldPosition(clavicle),
-  });
-
-  // Стойка — начало и конец связки: её руки и клинок снимаем с самой позы.
-  createGuard(nodes, fixes, { size, stance, grip })(0);
-  const [hipsAngle, chestAngle, chestLean] = [GUARD.hipsTwist, GUARD.chestTwist, GUARD.chestLean];
-  const guardChest = yawTurn(chestAngle).multiply(pitchTurn(-chestLean));
-  const reach = ({ upper, hand }) =>
-    toChest(worldPosition(hand).sub(worldPosition(upper)).multiplyScalar(size), guardChest);
-  const guard = {
-    sword: reach(right),
-    free: reach(left),
-    blade: toScreen(readBlade()),
-    angles: arms.map((entry) => {
-      const bones = [entry.upper, entry.lower, ...(entry === right ? [entry.hand] : [])];
-      return entry.arm.fit(bones.map(worldRotation), readShoulder(entry).body);
-    }),
-  };
-
-  const torso = track(TORSO, [hipsAngle, chestAngle, 0, chestLean, 0]);
-  const [hipsTwist, chestTwist, hipsLean, lean, roll] = torso;
-  const [drop] = track(HIPS_DROP, [GUARD.hipsDrop]);
-  const [headTurn, headLean, headRoll] = track(HEAD, [0, 0, 0]);
-  left.path = track(FREE_HAND, guard.free);
-  right.path = track(SWORD_HAND, guard.sword);
-  const bladePath = track(BLADE, guard.blade);
-  const feet = LEGS.map((leg) => ({ side: leg.side, at: createFoot(leg) }));
-  const readTrack = (curves, at) => curves.map((curve) => curve(at));
-  /** Насколько плечо ушло вперёд за рукой, доля полного хода; назад — меньше нуля. */
-  const protraction = ([forward, up, left]) =>
-    forward / Math.max(0.3, Math.hypot(forward, up, left));
-
-  /** Ставит корпус, ноги и ключицы. Возвращает поворот груди и куда тянутся кисти. */
-  const poseBody = (at) => {
-    const travelled = TRAVEL(at);
-    const hipsAt = at + HIPS_LEAD * Math.min(1, at / 0.1, (END - at) / 0.1);
-    const chest = yawTurn(chestTwist(at))
-      .multiply(pitchTurn(-lean(at)))
-      .multiply(rollTurn(roll(at)));
-    rig.poseTorso({
-      forward: HIPS_PATH(at) - travelled,
-      up: -drop(at),
-      hipsTurn: yawTurn(hipsTwist(hipsAt)).multiply(pitchTurn(-hipsLean(hipsAt))),
-      chestTurn: chest,
-      headTurn: yawTurn(headTurn(at))
-        .multiply(pitchTurn(-headLean(at)))
-        .multiply(rollTurn(headRoll(at))),
-    });
-    for (const { side, at: footAt } of feet) {
-      const { forward, lift, ...foot } = footAt(at);
-      rig.poseLeg(side, {
-        ...foot,
-        forward: forward - travelled,
-        height: rig.ballHeight(side) + lift,
-        pitch: -lift * 40,
-        toePitch: 0,
-      });
-    }
-    const [facing, upwards] = [FORWARD, UP].map((axis) => axis.clone().applyQuaternion(chest));
-    for (const entry of arms) entry.clavicle.setRotation(entry.local);
-    const targets = arms.map((entry) => {
-      const { clavicle, upper, outward, path } = entry;
-      const aim = readTrack(path, at);
-      const target = worldPosition(upper).addScaledVector(fromChest(aim, chest), 1 / size);
-      entry.guardProtraction ??= protraction(aim);
-      const lift = SHRUG * smooth(clamp01((aim[1] + 0.05) / 0.6));
-      const forward = PROTRACT * (protraction(aim) - entry.guardProtraction);
-      const turn = new Quaternion()
-        .setFromAxisAngle(facing, outward * lift * DEGREES)
-        .multiply(new Quaternion().setFromAxisAngle(upwards, -outward * forward * DEGREES));
-      setWorldRotation(clavicle, turn.multiply(worldRotation(clavicle)));
-      return target;
-    });
-    return { chest, targets };
-  };
-
-  const count = Math.round(END * RATE);
-  const moments = Array.from({ length: count + 1 }, (_, i) => (END * i) / count);
-  const frames = moments.map((at) => {
-    const { chest, targets } = poseBody(at);
-    const obstacles = {
-      chest,
-      volume: readVolume(),
-      avoid: headCenter.clone().applyMatrix4(worldMatrix(head)),
-    };
-    return {
-      left: { ...readShoulder(left), ...obstacles, target: targets[0] },
-      right: {
-        ...readShoulder(right),
-        ...obstacles,
-        target: targets[1],
-        blade: toWorld(readTrack(bladePath, at)).normalize(),
-      },
-    };
-  });
-  const solve = (entry, angles, list) => entry.arm.solve(list, angles, angles, size);
-  const rightFrames = frames.map((frame) => frame.right);
-  const rightPath = solve(right, guard.angles[1], rightFrames);
-
-  // Вторая рука держится за рукоять там, где та на самом деле оказалась.
-  const [grab, release] = TWO_HANDED;
-  const leftFrames = frames.map(({ left: frame, right: other }, i) => {
-    const at = moments[i];
-    const held =
-      at < release
-        ? smooth(clamp01((at - grab + 0.1) / 0.1))
-        : 1 - smooth(clamp01((at - release) / LET_GO));
-    const rotations = right.arm.toBones(rightPath[i], other.body);
-    const blade = bladeInHand.clone().applyQuaternion(rotations[2]);
-    const wrist = right.arm.locate(rightPath[i], other);
-    const second = wrist.addScaledVector(blade, -SECOND_GRIP / size);
-    return { ...frame, target: frame.target.clone().lerp(second, held) };
-  });
-  const leftPath = solve(left, guard.angles[0], leftFrames);
-
-  return { poseBody, arms, paths: [leftPath, rightPath], readShoulder, count };
-};
-
-/**
- * Создавать, пока скелет стоит в исходной позе.
- *
- * @param grip оси меча в кулаке, см. createGrip в weapon.mjs
- * @param from, to границы взмаха, секунды видео
- */
-export const createAttack = (nodes, fixes, { from, to, ...options }) => {
-  if (!solved.has(nodes)) solved.set(nodes, createScene(nodes, fixes, options));
-  const { poseBody, arms, paths, readShoulder, count } = solved.get(nodes);
-  return (cycle) => {
-    const at = from + (to - from) * cycle;
-    poseBody(at);
-    const sample = Math.min(count - 1e-9, (at / END) * count);
-    const i = Math.floor(sample);
-    arms.forEach((entry, k) => {
-      const [before, after] = [paths[k][i], paths[k][i + 1]];
-      const angles = before.map((value, j) => value + (after[j] - value) * (sample - i));
-      const rotations = entry.arm.toBones(angles, readShoulder(entry).body);
-      [entry.upper, entry.lower, entry.hand]
-        .slice(0, rotations.length)
-        .forEach((bone, j) => setWorldRotation(bone, rotations[j]));
-    });
-  };
-};
+/** Взмах связки: `from` и `to` — его границы, секунды видео. */
+export const createAttack = createSwordMotion({
+  end: END,
+  travel: TRAVEL,
+  hipsPath: HIPS_PATH,
+  hipsDrop: HIPS_DROP,
+  torso: TORSO,
+  head: HEAD,
+  swordHand: SWORD_HAND,
+  freeHand: FREE_HAND,
+  blade: BLADE,
+  feet: FEET,
+  twoHanded: TWO_HANDED,
+});

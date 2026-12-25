@@ -12,6 +12,8 @@ export interface AbilityView<Animation extends string = string> {
   sounds?: readonly string[];
   /** Для навыков с удержанием: поза и звук прицеливания. */
   aim?: { animation: Animation; sounds?: readonly string[] };
+  /** Эффект с самого начала каста: накопление энергии перед ударом. */
+  charge?: EffectDefinition;
   /** Разовый эффект в момент удара. */
   effect?: EffectDefinition;
   /** Клинок оставляет в воздухе светящийся след. */

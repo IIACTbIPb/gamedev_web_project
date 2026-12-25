@@ -26,6 +26,9 @@ import { paintCoats } from './dog-coats.mjs';
 import { prepareDog } from './dog.mjs';
 import { addSharedParts, fitArmor } from './outfit.mjs';
 import { straightenHead } from './posture.mjs';
+import { AURA_SECONDS } from './sword-aura.mjs';
+import { SPIN_SECONDS } from './sword-spin.mjs';
+import { WAVE_SECONDS } from './sword-wave.mjs';
 import { prepareCharacter } from './prepare-character.mjs';
 import { addWeaponSocket, forgeWeapon } from './weapon.mjs';
 
@@ -112,6 +115,12 @@ const WARRIOR = {
         { build: 'attack', from, to, duration: (to - from) * PACE },
       ]),
     ),
+    // Навык «Волна клинка».
+    SwordWave: { build: 'swordWave', duration: WAVE_SECONDS },
+    // Навык «Вихрь меча».
+    SwordSpin: { build: 'swordSpin', duration: SPIN_SECONDS },
+    // Навык «Аура меча».
+    SwordAura: { build: 'swordAura', duration: AURA_SECONDS },
     Hit: { source: 'hit_to_body_01.001', from: 0.1, to: 0.92, root: 'lock' },
     Death: { source: 'fall.001', from: 0.95, to: 2.5, root: 'keep' },
   },

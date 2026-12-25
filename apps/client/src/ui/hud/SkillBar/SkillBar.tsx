@@ -1,52 +1,31 @@
-import { getItem, type AbilitySlot } from '@game/shared';
+import { SKILL_SLOTS, getAbility, getItem } from '@game/shared';
 import { useQueryFirst, useTrait } from 'koota/react';
-import { useEffect, useState } from 'react';
 import { getActorView } from '@/content/registry';
 import { ITEM_VIEWS } from '@/content/items';
-import { gameNow } from '@/game/time';
 import { Identity, IsLocal } from '@/game/world';
-import { useGameStore, useSettingsStore, type Cooldown } from '@/state';
+import { useGameStore, useSettingsStore } from '@/state';
+import { getKeyLabel } from '../keyLabel';
+import { useSecondsLeft } from '../useSecondsLeft';
 import styles from './SkillBar.module.css';
-
-const SKILL_SLOTS = ['skill1', 'skill2'] as const satisfies AbilitySlot[];
-const REFRESH_MS = 100;
-
-const formatKey = (keys: string[]): string => keys[0]?.replace('Key', '') ?? '?';
-
-const secondsLeft = (cooldown?: Cooldown): number =>
-  cooldown ? Math.max(0, Math.ceil(cooldown.endsAt - gameNow())) : 0;
-
-/** Целые секунды до готовности; таймер работает только во время перезарядки. */
-const useSecondsLeft = (cooldown?: Cooldown): number => {
-  const [, refresh] = useState(0);
-
-  useEffect(() => {
-    if (!cooldown) return;
-    const timer = setInterval(() => {
-      refresh((tick) => tick + 1);
-      if (secondsLeft(cooldown) === 0) clearInterval(timer);
-    }, REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [cooldown]);
-
-  return secondsLeft(cooldown);
-};
 
 interface SkillButtonProps {
   slot: (typeof SKILL_SLOTS)[number];
   name: string;
   icon?: string;
+  /** Навыку нужен меч, а в руке его нет. */
+  isLocked: boolean;
 }
 
-const SkillButton = ({ slot, name, icon }: SkillButtonProps) => {
+const SkillButton = ({ slot, name, icon, isLocked }: SkillButtonProps) => {
   const keys = useSettingsStore((state) => state.keybinds[slot]);
-  const seconds = useSecondsLeft(useGameStore((state) => state.cooldowns[slot]));
+  const seconds = useSecondsLeft(useGameStore((state) => state.cooldowns[slot]?.endsAt));
   const isCoolingDown = seconds > 0;
 
   return (
     <div
       className={`${styles.skillBox} ${styles.skillBoxHighlighted}`}
-      style={{ filter: isCoolingDown ? 'grayscale(100%) brightness(40%)' : 'none' }}
+      title={isLocked ? `${name}: нужен меч в руке` : name}
+      style={{ filter: isCoolingDown || isLocked ? 'grayscale(100%) brightness(40%)' : 'none' }}
     >
       {icon && <img src={icon} alt={name} />}
       {isCoolingDown && (
@@ -62,7 +41,7 @@ const SkillButton = ({ slot, name, icon }: SkillButtonProps) => {
           {seconds}
         </div>
       )}
-      <div className={styles.hotkey}>{formatKey(keys)}</div>
+      <div className={styles.hotkey}>{getKeyLabel(keys)}</div>
     </div>
   );
 };
@@ -79,7 +58,7 @@ const QuickItem = () => {
   return (
     <div className={`${styles.skillBox} ${styles.skillBoxDefault}`} title={name}>
       {symbol}
-      <div className={styles.hotkey}>{formatKey(keys)}</div>
+      <div className={styles.hotkey}>{getKeyLabel(keys)}</div>
       <div className={styles.quantity}>{stack.quantity}</div>
     </div>
   );
@@ -87,8 +66,10 @@ const QuickItem = () => {
 
 export const SkillBar = () => {
   const identity = useTrait(useQueryFirst(IsLocal, Identity), Identity);
+  const isArmed = useGameStore((state) => state.equipment.weapon !== undefined);
   if (!identity) return null;
-  const { abilities } = getActorView(identity.archetypeId);
+  const { archetypeId } = identity;
+  const { abilities } = getActorView(archetypeId);
 
   return (
     <div className={styles.bar}>
@@ -99,7 +80,15 @@ export const SkillBar = () => {
       {SKILL_SLOTS.map((slot) => {
         const ability = abilities[slot];
         return (
-          ability && <SkillButton key={slot} slot={slot} name={ability.name} icon={ability.icon} />
+          ability && (
+            <SkillButton
+              key={slot}
+              slot={slot}
+              name={ability.name}
+              icon={ability.icon}
+              isLocked={!isArmed && Boolean(getAbility(archetypeId, slot)?.needsWeapon)}
+            />
+          )
         );
       })}
       <QuickItem />

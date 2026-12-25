@@ -9,11 +9,16 @@ export type KeyMap = {
   attack: string[];
   skill1: string[];
   skill2: string[];
+  skill3: string[];
+  skill4: string[];
   quickItem: string[];
   inventory: string[];
   interact: string[];
   map: string[];
 };
+
+/** Клавиши навыков до того, как они переехали на цифры. */
+const OLD_SKILL_KEYS = { skill1: 'KeyE', skill2: 'KeyR', skill3: 'KeyT' };
 
 const defaultKeybinds: KeyMap = {
   forward: ['ArrowUp', 'KeyW'],
@@ -21,8 +26,10 @@ const defaultKeybinds: KeyMap = {
   left: ['ArrowLeft', 'KeyA'],
   right: ['ArrowRight', 'KeyD'],
   attack: ['Space'],
-  skill1: ['KeyE'],
-  skill2: ['KeyR'],
+  skill1: ['Digit1', 'Numpad1'],
+  skill2: ['Digit2', 'Numpad2'],
+  skill3: ['Digit3', 'Numpad3'],
+  skill4: ['Digit4', 'Numpad4'],
   quickItem: ['KeyQ'],
   inventory: ['KeyI'],
   interact: ['KeyF'],
@@ -80,13 +87,20 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'game-settings', // Ключ в localStorage браузера
-      version: 2,
+      version: 3,
       migrate: (persisted, version) => {
         const saved = persisted as SettingsState;
         // До появления деревни ночь стояла по умолчанию — начинаем с дня.
         if (version < 1) saved.isNight = false;
         // Прыжка больше нет, его клавиша досталась атаке.
         if (saved.keybinds) delete (saved.keybinds as { jump?: string[] }).jump;
+        // Навыки теперь на цифрах; кто назначил им свои клавиши, при них и останется.
+        if (version < 3 && saved.keybinds)
+          for (const [skill, old] of Object.entries(OLD_SKILL_KEYS)) {
+            const action = skill as keyof typeof OLD_SKILL_KEYS;
+            if (saved.keybinds[action]?.join() === old)
+              delete (saved.keybinds as Partial<KeyMap>)[action];
+          }
         return saved;
       },
       partialize: (state) => ({

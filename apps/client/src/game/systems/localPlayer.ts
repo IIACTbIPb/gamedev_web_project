@@ -1,9 +1,11 @@
 import {
+  SKILL_SLOTS,
   getAbility,
   getStats,
+  resolveAbility,
   yawToForward,
+  type AbilityDefinition,
   type AbilitySlot,
-  type ArchetypeId,
   type LevelMap,
   type Vec3,
 } from '@game/shared';
@@ -47,8 +49,6 @@ const LOOK_AHEAD = 0.7;
 const SLOPE_PROBE = 0.3;
 const AIM_DISTANCE = 25;
 const AIM_HEIGHT = 1.5;
-
-const SKILL_SLOTS = ['skill1', 'skill2'] as const satisfies AbilitySlot[];
 
 const cameraForward = new Vector3();
 const cameraRight = new Vector3();
@@ -138,9 +138,15 @@ const followSlope = (
   return ((ahead - ground) / SLOPE_PROBE) * speed;
 };
 
-const isReady = (archetypeId: ArchetypeId, slot: AbilitySlot, now: number): boolean =>
-  getAbility(archetypeId, slot) !== undefined &&
-  (useGameStore.getState().cooldowns[slot]?.endsAt ?? 0) <= now;
+/** Навык есть у класса, доступен с тем, что в руке, и перезарядился. */
+const isReady = (entity: Entity, slot: AbilitySlot, now: number): boolean =>
+  resolveAbility(entity.get(Identity)!.archetypeId!, slot, entity.get(Outfit)!.equipment) !==
+    undefined && (useGameStore.getState().cooldowns[slot]?.endsAt ?? 0) <= now;
+
+/** Во время удара герой едет туда, куда бьёт. */
+const startLunge = (yaw: number, { travel = 0, castTime }: AbilityDefinition, now: number) => {
+  lunge = { yaw, speed: castTime > 0 ? travel / castTime : 0, until: now + castTime };
+};
 
 /** Удар в ближнем бою: с оружием — очередной взмах связки, без него — удар класса. */
 const strike = (entity: Entity, yaw: number, now: number): void => {
@@ -149,11 +155,7 @@ const strike = (entity: Entity, yaw: number, now: number): void => {
   const ability = castLocalAbility('primary', yaw, yawToForward(yaw), step);
   if (!ability) return;
   if (step !== undefined) advanceCombo(step, now, ability.castTime);
-  lunge = {
-    yaw,
-    speed: (ability.travel ?? 0) / ability.castTime,
-    until: now + ability.castTime,
-  };
+  startLunge(yaw, ability, now);
 };
 
 /** Управление своим персонажем: навыки, атака, движение. */
@@ -194,7 +196,7 @@ export const localPlayerSystem: System = ({ delta, now, camera, input, physics }
       z: direction.z,
     });
   } else if (primary.delivery.type === 'projectile') {
-    const canAim = !isBusy(entity, now) && isReady(archetypeId, 'primary', now);
+    const canAim = !isBusy(entity, now) && isReady(entity, 'primary', now);
     if (isPrimaryPressed && !isMenuOpen && canAim) {
       motion.aiming = true;
       audio.play(getActorView(archetypeId).abilities.primary?.aim?.sounds, position);
@@ -202,17 +204,19 @@ export const localPlayerSystem: System = ({ delta, now, camera, input, physics }
   } else {
     if ((isPrimaryPressed && !isMenuOpen) || input.wasPressed('attack')) isAttackQueued = true;
     const wantsAttack = isAttackQueued || input.isDown('attack');
-    if (wantsAttack && !isBusy(entity, now) && isReady(archetypeId, 'primary', now)) {
+    if (wantsAttack && !isBusy(entity, now) && isReady(entity, 'primary', now)) {
       isAttackQueued = false;
       // Бьём туда, куда указывают клавиши движения, а без них — куда смотрим.
       strike(entity, isMoving ? moveYaw : motion.yaw, now);
     }
   }
   if (!motion.aiming && !isBusy(entity, now)) {
-    const slot = SKILL_SLOTS.find((s) => input.isDown(s) && isReady(archetypeId, s, now));
+    const slot = SKILL_SLOTS.find((s) => input.isDown(s) && isReady(entity, s, now));
     if (slot) {
-      castLocalAbility(slot, motion.yaw, yawToForward(motion.yaw));
-      if (getAbility(archetypeId, slot)?.launchImpulse) airborneUntil = now + TAKEOFF_TIME;
+      const yaw = isMoving ? moveYaw : motion.yaw;
+      const ability = castLocalAbility(slot, yaw, yawToForward(yaw));
+      if (ability) startLunge(yaw, ability, now);
+      if (ability?.launchImpulse) airborneUntil = now + TAKEOFF_TIME;
     }
   }
   useGameStore.getState().setAiming(motion.aiming);

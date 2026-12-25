@@ -17,10 +17,18 @@ import { Body, Identity, Outfit, Projectile, Statuses, getLocalPlayer, world } f
 
 let nextCastId = 0;
 
-/** Эффекты, которые навык накладывает на самого героя: их клиент предсказывает. */
-const getSelfEffects = ({ onCast = [], delivery, effects }: AbilityDefinition): Effect[] => [
+/**
+ * Эффекты, которые навык накладывает на самого героя: их клиент предсказывает. О тех, что
+ * наступят лишь после замаха, скажет сервер.
+ */
+const getSelfEffects = ({
+  onCast = [],
+  delivery,
+  effects,
+  windup,
+}: AbilityDefinition): Effect[] => [
   ...onCast,
-  ...(delivery.type === 'self' ? effects : []),
+  ...(delivery.type === 'self' && windup === 0 ? effects : []),
 ];
 
 const predictStatuses = (entity: Entity, effects: readonly Effect[]): void => {

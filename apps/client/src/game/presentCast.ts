@@ -14,7 +14,7 @@ import {
   Identity,
   Motion,
   Outfit,
-  PendingEffect,
+  PendingEffects,
   Position,
   Projectile,
   world,
@@ -49,10 +49,15 @@ export const presentCast = (
   }
   audio.play(view.sounds, entity.get(Position)!);
 
-  if (view.effect) {
-    const pending = { at: now + ability.windup, effect: view.effect };
-    if (entity.has(PendingEffect)) entity.set(PendingEffect, pending);
-    else entity.add(PendingEffect(pending));
+  const { charge, effect } = view;
+  const queue = [
+    ...(charge ? [{ at: now, effect: charge }] : []),
+    ...(effect ? [{ at: now + ability.windup, effect }] : []),
+  ];
+  if (queue.length > 0) {
+    const pending = { queue, refine: equipment.weapon?.refine ?? 0 };
+    if (entity.has(PendingEffects)) entity.set(PendingEffects, pending);
+    else entity.add(PendingEffects(pending));
   }
 
   const { delivery } = ability;

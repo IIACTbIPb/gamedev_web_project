@@ -94,15 +94,18 @@ export const getAbility = (id: ArchetypeId, slot: AbilitySlot): AbilityDefinitio
 
 /**
  * Навык с учётом того, что в руке: с оружием вместо основной атаки класса — связка взмахов,
- * общая для всех. `step` — номер взмаха.
+ * общая для всех, а навыки с мечом без него недоступны. `step` — номер взмаха.
  */
 export const resolveAbility = (
   id: ArchetypeId,
   slot: AbilitySlot,
   equipment: Equipment = {},
   step = 0,
-): AbilityDefinition | undefined =>
-  slot === 'primary' && equipment.weapon ? SWORD_ATTACK[step] : getAbility(id, slot);
+): AbilityDefinition | undefined => {
+  if (slot === 'primary' && equipment.weapon) return SWORD_ATTACK[step];
+  const ability = getAbility(id, slot);
+  return ability?.needsWeapon && !equipment.weapon ? undefined : ability;
+};
 
 /** Одна формула и для сервера, и для предсказания на клиенте. */
 export const getStats = (

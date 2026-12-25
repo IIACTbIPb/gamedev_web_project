@@ -7,10 +7,22 @@ export interface VfxTools {
   lights: LightPool;
 }
 
+/** Клинок в руке: линия от гарды до острия в координатах мира. */
+export interface HeldBlade {
+  from: Vector3;
+  to: Vector3;
+}
+
 /** Откуда играется эффект: ноги персонажа и направление его взгляда. */
 export interface EffectOrigin {
   position: Vector3;
   yaw: number;
+  /** Заточка оружия в руке: от неё эффект бывает богаче. */
+  refine?: number;
+  /** Где клинок сейчас; null — его уже не держат. Объект один на все вызовы. */
+  blade?: () => HeldBlade | null;
+  /** Где герой сейчас: ноги, как у `position`; null — его уже нет. */
+  body?: () => Vector3 | null;
 }
 
 export interface EffectInstance {

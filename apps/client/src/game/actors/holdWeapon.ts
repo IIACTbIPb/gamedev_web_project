@@ -18,7 +18,7 @@ import { getGearMaterial } from './gearMaterial';
 const SOCKET = 'WeaponSocket';
 const SOURCE = 'WeaponMesh';
 /** Так оружие зовётся в руке: по этому имени его находят искры. */
-export const HELD_WEAPON = 'HeldWeapon';
+const HELD_WEAPON = 'HeldWeapon';
 
 export interface Blade {
   from: Vector3;
@@ -54,6 +54,22 @@ export const getBlade = (geometry: BufferGeometry): Blade => {
     blades.set(geometry, blade);
   }
   return blade;
+};
+
+/** Оружие в руке героя, если оно там есть. */
+export const getHeldWeapon = (hero: Object3D | undefined): Mesh | undefined => {
+  const held = hero?.getObjectByName(HELD_WEAPON);
+  return held instanceof Mesh ? held : undefined;
+};
+
+/** Где сейчас клинок героя, в координатах мира; false — в руке ничего нет. */
+export const readHeldBlade = (hero: Object3D | undefined, target: Blade): boolean => {
+  const held = getHeldWeapon(hero);
+  if (!held) return false;
+  const { from, to } = getBlade(held.geometry);
+  target.from.copy(from).applyMatrix4(held.matrixWorld);
+  target.to.copy(to).applyMatrix4(held.matrixWorld);
+  return true;
 };
 
 /** Вкладывает оружие в руку героя. Место под него отмечено на скелете, см. `grip`. */

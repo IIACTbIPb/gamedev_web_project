@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "assets:optimize": "node scripts/optimize-models.mjs",
     "assets:world": "node scripts/world-kit/build.mjs",
-    "assets:figures": "node scripts/world-kit/build-figures.mjs"
+    "assets:figures": "node scripts/world-kit/build-figures.mjs",
+    "assets:sounds": "node scripts/sounds.mjs"
   },
   "dependencies": {
     "@game/shared": "workspace:*",

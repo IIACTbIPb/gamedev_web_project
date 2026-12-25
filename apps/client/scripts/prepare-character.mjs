@@ -1,6 +1,9 @@
 import { getBounds } from '@gltf-transform/core';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { createAttack } from './attack.mjs';
+import { createSwordAura } from './sword-aura.mjs';
+import { createSwordSpin } from './sword-spin.mjs';
+import { createSwordWave } from './sword-wave.mjs';
 import { createGuard } from './guard.mjs';
 import { closeLoop, createPoseFixes, fitStep } from './pose-fixes.mjs';
 import { createLeveling } from './posture.mjs';
@@ -15,6 +18,9 @@ const FRAME_RATE = 30;
 const BUILT = {
   run: { create: createRunCycle, frameRate: 60 },
   attack: { create: createAttack, frameRate: 60, movesHand: true },
+  swordAura: { create: createSwordAura, frameRate: 60, movesHand: true },
+  swordSpin: { create: createSwordSpin, frameRate: 60, movesHand: true },
+  swordWave: { create: createSwordWave, frameRate: 60, movesHand: true },
   guard: { create: createGuard, frameRate: 20, movesHand: true },
 };
 const DEGREES = Math.PI / 180;

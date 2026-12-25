@@ -1,10 +1,11 @@
 import { MAX_REFINE } from '@game/shared';
-import { Mesh, Vector3, type BufferGeometry, type Object3D } from 'three';
+import type { Entity } from 'koota';
+import { Vector3 } from 'three';
 import { ARMOR_SPARKS, WEAPON_SPARKS } from '@/content/gearSparks';
 import { STATUS_VIEWS } from '@/content/statuses';
 import { updateShine } from '@/engine/materials/shine';
-import type { TrailDefinition } from '@/engine/vfx/types';
-import { HELD_WEAPON, getBlade } from '../actors/holdWeapon';
+import type { HeldBlade, TrailDefinition } from '@/engine/vfx/types';
+import { readHeldBlade } from '../actors/holdWeapon';
 import type { System } from '../context';
 import { vfx } from '../vfx';
 import {
@@ -12,7 +13,7 @@ import {
   Health,
   Motion,
   Outfit,
-  PendingEffect,
+  PendingEffects,
   Position,
   Statuses,
   getActiveStatuses,
@@ -20,13 +21,34 @@ import {
   world,
 } from '../world';
 
+const createBlade = (): HeldBlade => ({ from: new Vector3(), to: new Vector3() });
+
+/** Клинок героя, пока тот жив: за ним следят эффекты, которые длятся. */
+const followBlade = (entity: Entity): (() => HeldBlade | null) => {
+  const blade = createBlade();
+  return () =>
+    entity.isAlive() && entity.get(Health)!.hp > 0 && readHeldBlade(entity.get(Avatar), blade)
+      ? blade
+      : null;
+};
+
 const playDueEffects: System = ({ now }) => {
-  for (const entity of world.query(PendingEffect)) {
-    const { at, effect } = entity.get(PendingEffect)!;
-    if (now < at) continue;
-    entity.remove(PendingEffect);
-    if (entity.get(Health)!.hp > 0)
-      vfx.play(effect, { position: entity.get(Position)!, yaw: entity.get(Motion)!.yaw });
+  for (const entity of world.query(PendingEffects)) {
+    const pending = entity.get(PendingEffects)!;
+    const due = pending.queue.filter(({ at }) => at <= now);
+    if (due.length === 0) continue;
+    pending.queue = pending.queue.filter(({ at }) => at > now);
+    if (entity.get(Health)!.hp <= 0) pending.queue = [];
+    else
+      for (const { effect } of due)
+        vfx.play(effect, {
+          position: entity.get(Position)!,
+          yaw: entity.get(Motion)!.yaw,
+          refine: pending.refine,
+          blade: followBlade(entity),
+          body: () => (entity.isAlive() ? entity.get(Position)! : null),
+        });
+    if (pending.queue.length === 0) entity.remove(PendingEffects);
   }
 };
 
@@ -47,15 +69,8 @@ const emitTrails: System = ({ now, delta }) => {
   }
 };
 
+const sparkingBlade = createBlade();
 const bladePoint = new Vector3();
-
-/** Случайная точка клинка в мире. */
-const pickBladePoint = (weapon: Object3D | undefined): Vector3 | null => {
-  if (!(weapon instanceof Mesh)) return null;
-  const { from, to } = getBlade(weapon.geometry as BufferGeometry);
-  bladePoint.lerpVectors(from, to, Math.random());
-  return bladePoint.applyMatrix4(weapon.matrixWorld);
-};
 
 const emitGearSparks: System = ({ now, delta }) => {
   for (const entity of world.query(Outfit, Health, Position)) {
@@ -70,10 +85,11 @@ const emitGearSparks: System = ({ now, delta }) => {
     }
     if (weapon?.refine === MAX_REFINE) {
       const sparks = WEAPON_SPARKS[weapon.itemId];
-      for (let i = countSteps(sparks, now, delta); i > 0; i--) {
-        const point = pickBladePoint(entity.get(Avatar)?.getObjectByName(HELD_WEAPON));
-        if (point) sparks.emit(vfx.particles, point, false);
-      }
+      const steps = countSteps(sparks, now, delta);
+      if (steps === 0 || !readHeldBlade(entity.get(Avatar), sparkingBlade)) continue;
+      const { from, to } = sparkingBlade;
+      for (let i = 0; i < steps; i++)
+        sparks.emit(vfx.particles, bladePoint.lerpVectors(from, to, Math.random()), false);
     }
   }
 };

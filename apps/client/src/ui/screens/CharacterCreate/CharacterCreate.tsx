@@ -7,7 +7,14 @@ import {
   ContactShadows,
   PresentationControls,
 } from '@react-three/drei';
-import { CLASS_IDS, NAME_LENGTH, getAbility, getStats, type CharacterSummary } from '@game/shared';
+import {
+  CLASS_IDS,
+  NAME_LENGTH,
+  SKILL_SLOTS,
+  getAbility,
+  getStats,
+  type CharacterSummary,
+} from '@game/shared';
 import * as THREE from 'three';
 import { CLASS_INFO, getActorView } from '@/content/registry';
 import { ActorPreview } from '@/game/actors/ActorPreview';
@@ -112,7 +119,7 @@ export const CharacterCreate = ({ onCreated, onCancel }: CharacterCreateProps) =
     (sum, effect) => (effect.type === 'damage' ? sum + effect.amount : sum),
     0,
   );
-  const skills = [view.abilities.skill1, view.abilities.skill2].filter(
+  const skills = SKILL_SLOTS.map((slot) => view.abilities[slot]).filter(
     (skill) => skill !== undefined,
   );
 

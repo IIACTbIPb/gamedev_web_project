@@ -1,11 +1,22 @@
-import { MAX_LEVEL, xpToNextLevel } from '@game/shared';
+import { MAX_LEVEL, xpToNextLevel, type StatusId } from '@game/shared';
 import type { Entity } from 'koota';
 import { useQueryFirst, useTrait } from 'koota/react';
 import { STATUS_VIEWS } from '@/content/statuses';
 import { REGION_NAMES, ZONE_NAMES } from '@/content/zones';
 import { Health, Identity, IsLocal, Statuses } from '@/game/world';
 import { useGameStore } from '@/state';
+import { useSecondsLeft } from '../useSecondsLeft';
 import styles from './PlayerHUD.module.css';
+
+const StatusBadge = ({ status, until }: { status: StatusId; until: number }) => {
+  const { name, symbol, isHarmful } = STATUS_VIEWS[status];
+  const seconds = useSecondsLeft(until);
+  return (
+    <span className={isHarmful ? styles.harmful : styles.status}>
+      {symbol} {name} {seconds} с
+    </span>
+  );
+};
 
 const PlayerPanel = ({ player }: { player: Entity }) => {
   const health = useTrait(player, Health);
@@ -54,14 +65,9 @@ const PlayerPanel = ({ player }: { player: Entity }) => {
         <span>{isMaxLevel ? 'Максимальный уровень' : `Опыт ${xp} / ${xpNeeded}`}</span>
       </div>
       <div className={styles.statuses}>
-        {[...(statuses?.keys() ?? [])].map((status) => {
-          const { name, symbol, isHarmful } = STATUS_VIEWS[status];
-          return (
-            <span key={status} className={isHarmful ? styles.harmful : styles.status}>
-              {symbol} {name}
-            </span>
-          );
-        })}
+        {[...(statuses ?? [])].map(([status, until]) => (
+          <StatusBadge key={status} status={status} until={until} />
+        ))}
       </div>
     </div>
   );

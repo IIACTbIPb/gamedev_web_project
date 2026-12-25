@@ -18,5 +18,35 @@ export const warrior = {
       castTime: 0.9,
       windup: 0.4,
     },
+    // Накопление энергии и взмах мечом от себя. Сектор, радианы, — по видимому краю волны; время и
+    // сдвиг сняты с движения, см. scripts/sword-wave.mjs в клиенте.
+    skill2: {
+      delivery: { type: 'wave', range: 8, halfAngle: 0.96, speed: 18 },
+      needsWeapon: true,
+      effects: [{ type: 'damage', amount: 50 }],
+      cooldown: 12,
+      castTime: 1.75,
+      windup: 1,
+      travel: 0.4,
+    },
+    // Прыжок с полным оборотом. Время и сдвиг сняты с движения, см. scripts/sword-spin.mjs.
+    skill3: {
+      delivery: { type: 'whirl', range: 3.8, duration: 0.5 },
+      needsWeapon: true,
+      effects: [{ type: 'damage', amount: 45 }],
+      cooldown: 9,
+      castTime: 1.3,
+      windup: 0.36,
+      travel: 2.6,
+    },
+    // Аура загорается в конце жеста. Время снято с движения, см. scripts/sword-aura.mjs.
+    skill4: {
+      delivery: { type: 'self' },
+      needsWeapon: true,
+      effects: [{ type: 'applyStatus', status: 'swordAura', duration: 40 }],
+      cooldown: 60,
+      castTime: 1.3,
+      windup: 0.6,
+    },
   },
 } as const satisfies ArchetypeDefinition;

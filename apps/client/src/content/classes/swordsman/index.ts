@@ -23,7 +23,7 @@ export const swordsmanView = defineActorView('Swordsman', {
       name: 'Мощный клич',
       icon: '/warrior_skill1.png',
       animation: 'Sword_Attack2',
-      sounds: ['/sounds/warrior_skill.mp3'],
+      sounds: ['/sounds/heavy_strike.wav'],
       effect: slashWave,
     },
   },

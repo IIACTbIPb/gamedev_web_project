@@ -40,6 +40,8 @@ const getRange = (delivery: Delivery): number => {
     case 'self':
       return Infinity;
     case 'melee':
+    case 'wave':
+    case 'whirl':
       return delivery.range;
     case 'projectile':
       return PROJECTILE_RANGE;

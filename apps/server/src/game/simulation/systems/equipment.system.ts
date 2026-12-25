@@ -4,6 +4,7 @@ import {
   getItem,
   getNpc,
   getRefineCost,
+  getStatus,
   isEquipItemId,
   isNearNpc,
   putOn,
@@ -15,6 +16,7 @@ import {
 } from '@game/shared';
 import type { Player } from '../actors/player';
 import type { Zone } from '../zone';
+import type { EffectSystem } from './effect.system';
 import type { InterestSystem } from './interest.system';
 import type { InventorySystem } from './inventory.system';
 import { TALK_SLACK } from './quest.system';
@@ -35,6 +37,7 @@ export class EquipmentSystem {
   constructor(
     private readonly zone: Zone,
     private readonly inventory: InventorySystem,
+    private readonly effects: EffectSystem,
     private readonly interest: InterestSystem,
   ) {}
 
@@ -59,7 +62,15 @@ export class EquipmentSystem {
     if (!player.inventory.put(toStack(item))) return;
     delete player.equipment[slot];
     this.inventory.sync(player);
+    if (slot === 'weapon') this.dropWeaponStatuses(player);
     this.showOutfit(player);
+  }
+
+  /** Без оружия пропадает и то, что на нём держалось. */
+  private dropWeaponStatuses(player: Player): void {
+    for (const status of [...player.statuses.keys()])
+      if (getStatus(status).needsWeapon)
+        this.effects.apply([{ type: 'removeStatus', status }], player, player);
   }
 
   /** Попытка поднять заточку на уровень. Плата берётся в любом случае, предмет цел всегда. */

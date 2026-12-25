@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="72%">
+      <stop offset="0" stop-color="#2f9d8f"/><stop offset=".5" stop-color="#123f5c"/><stop offset="1" stop-color="#080d1c"/>
+    </radialGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffb02e"/><stop offset=".4" stop-color="#a8f05a"/><stop offset=".72" stop-color="#3fd0ff"/><stop offset="1" stop-color="#3a7bff"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9aa6c4"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#bg)"/>
+  <ellipse cx="64" cy="110" rx="42" ry="9" fill="none" stroke="#7ff0d8" stroke-width="4" opacity=".75"/>
+  <path d="M64 4C72 20 92 34 90 60c-1 16-8 26-14 32H52c-6-6-13-16-14-32C36 34 56 20 64 4z" fill="url(#flame)" opacity=".85"/>
+  <path d="M64 18c5 13 16 24 15 42-1 12-5 20-9 26H58c-4-6-8-14-9-26-1-18 10-29 15-42z" fill="#fffbe0" opacity=".7"/>
+  <g stroke="#0e1428" stroke-width="3" stroke-linejoin="round">
+    <path d="M64 14l7 12v56H57V26z" fill="url(#steel)"/>
+    <path d="M44 82h40v8H44z" fill="#ffc65a"/>
+    <path d="M59 90h10v22H59z" fill="#7a3b22"/>
+  </g>
+</svg>

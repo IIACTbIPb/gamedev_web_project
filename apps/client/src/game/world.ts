@@ -51,10 +51,11 @@ export const Action = trait(() => ({
   /** За клинком тянется след. */
   hasTrail: false,
 }));
-/** Эффект, который должен сыграть в момент контакта, а не нажатия. */
-export const PendingEffect = trait(() => ({
-  at: 0,
-  effect: null as unknown as EffectDefinition,
+/** Эффекты начатого навыка: накопление — сразу, удар — в момент контакта, а не нажатия. */
+export const PendingEffects = trait(() => ({
+  queue: [] as { at: number; effect: EffectDefinition }[],
+  /** Заточка оружия в начале каста. */
+  refine: 0,
 }));
 /** Где оставлен прошлый след и какой ногой: 1 или −1. */
 export const Steps = trait(() => ({ x: 0, z: 0, side: 1 }));

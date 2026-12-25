@@ -10,10 +10,13 @@ export interface StatusView {
   isHarmful?: boolean;
   /** Частицы, пока статус действует. */
   trail?: TrailDefinition;
+  /** Пока статус действует, клинок охвачен прозрачным пламенем. */
+  hasBladeFlame?: boolean;
 }
 
 export const STATUS_VIEWS: Record<StatusId, StatusView> = {
   sprint: { name: 'Спринт', symbol: '🏃', trail: sprintTrail },
   stealth: { name: 'Невидимость', symbol: '👤' },
+  swordAura: { name: 'Аура меча', symbol: '✨', hasBladeFlame: true },
   bleeding: { name: 'Кровотечение', symbol: '🩸', isHarmful: true, trail: bloodDrops },
 };
