@@ -11,6 +11,7 @@ import {
   readImage,
   replaceHead,
 } from './head.mjs';
+import { createHandCut, createHands } from './hands.mjs';
 import { bulge, readBody } from './skinned-body.mjs';
 import { footYaw, getStance } from './stance.mjs';
 import { createNeckLevel, moveJoints } from './skeleton.mjs';
@@ -18,7 +19,7 @@ import { createNeckLevel, moveJoints } from './skeleton.mjs';
 /**
  * Одежда героя. Скелет, анимации и голова у героя одни на все наряды, а доспех — это
  * только тело. Генератор выдаёт доспех вместе с чужой головой, в своей позе и с чуть
- * другими пропорциями; здесь он пересаживается на скелет героя.
+ * другими пропорциями; здесь он пересаживается на скелет героя. Голову и кисти герой носит свои.
  *
  * Всё в осях исходника: модель смотрит на +x, левая сторона — −z, рост — единица.
  */
@@ -77,74 +78,82 @@ const addSkinnedMesh = (document, { name, skin, vertices, indices, material, toS
 const findMeshNode = (root, mesh) => root.listNodes().find((node) => node.getMesh() === mesh);
 
 /**
- * Добавляет к герою отдельную голову с шеей, в двух видах — её показывают вместе с доспехом, а целое тело
- * в обычной одежде тогда прячут. Шея книзу сужена, чтобы не протыкать воротник.
+ * Добавляет к герою отдельные голову с шеей, в двух видах, и кисти рук — их показывают вместе
+ * с доспехом, а целое тело в обычной одежде тогда прячут. Шея книзу сужена, чтобы не протыкать
+ * воротник, а запястья — чтобы не протыкать наручи.
  */
-export const addHead = () => async (document) => {
-  const body = readBody(document);
-  const { root, skin, vertices, indices, weightOf, jointAt } = body;
-  const neck = jointAt('NeckTwist01');
-  const getLevel = createNeckLevel(neck);
-  const radius = ({ position }) => Math.hypot(position.x - neck.x, position.z - neck.z);
-  const isHead = (vertex) =>
-    weightOf(vertex, HEAD_BONES) > 0.5 ||
-    (getLevel(vertex.position) > 0.808 && radius(vertex) < 0.075);
-  const head = filterTriangles(indices, (triangle) => triangle.every((i) => isHead(vertices[i])));
+export const addSharedParts =
+  ({ joints }) =>
+  async (document) => {
+    const body = readBody(document);
+    const { root, skin, vertices, indices, weightOf, jointAt } = body;
+    const neck = jointAt('NeckTwist01');
+    const getLevel = createNeckLevel(neck);
+    const radius = ({ position }) => Math.hypot(position.x - neck.x, position.z - neck.z);
+    const isHead = (vertex) =>
+      weightOf(vertex, HEAD_BONES) > 0.5 ||
+      (getLevel(vertex.position) > 0.808 && radius(vertex) < 0.075);
+    const head = filterTriangles(indices, (triangle) => triangle.every((i) => isHead(vertices[i])));
 
-  // Под открытый ворот голова берёт с запасом и кожу вокруг шеи — но не одежду.
-  const isSkin = await createSkinTest(body.primitive.getMaterial().getBaseColorTexture());
-  const isBare = (vertex) =>
-    isHead(vertex) ||
-    (getLevel(vertex.position) > 0.775 && radius(vertex) < 0.115 && isSkin(vertex.uv));
-  const openHead = filterTriangles(indices, (triangle) =>
-    triangle.every((i) => isBare(vertices[i])),
-  );
-
-  // Лицо закреплено за головой целиком, шея — отчасти: по этому и отличаем, что сужать.
-  const getNeckShare = (vertex) => Math.min(1, (1 - weightOf(vertex, HEAD_BONES)) / 0.3);
-  const shaped = vertices.map((vertex) => {
-    const { position } = vertex;
-    const share = getNeckShare(vertex);
-    const level = getLevel(position);
-    if (level > 0.9 || radius(vertex) > 0.075 || share < 0.01) return vertex;
-    const taper =
-      1 -
-      0.26 * Math.min(1, (0.9 - level) / 0.03) -
-      0.3 * Math.min(1, Math.max(0, 0.868 - level) / 0.036);
-    const fitted = Math.min(taper, level < COLLAR.top ? COLLAR.radius / radius(vertex) : 1);
-    const narrow = 1 - (1 - fitted) * share;
-    return {
-      ...vertex,
-      position: new Vector3(
-        neck.x + 0.006 * share + (position.x - neck.x) * narrow,
-        position.y,
-        neck.z + (position.z - neck.z) * narrow,
-      ),
-    };
-  });
-
-  const bodyNode = findMeshNode(root, body.mesh).setName('BodyMesh');
-  // Вершины исходника сжаты: в мировые координаты их возвращает скин, одинаково для всех костей.
-  const toSource = body.binds[0]
-    .clone()
-    .multiply(new Matrix4().fromArray(skin.getInverseBindMatrices().getElement(0, [])))
-    .invert();
-  // Под глухой воротник шея сужена, под открытый — такая же, как у самого героя.
-  for (const [name, list, triangles] of [
-    ['HeadMesh', shaped, head],
-    ['OpenHeadMesh', vertices, openHead],
-  ])
-    bodyNode.getParentNode().addChild(
-      addSkinnedMesh(document, {
-        name,
-        skin,
-        vertices: list,
-        indices: triangles,
-        material: body.primitive.getMaterial(),
-        toSource,
-      }),
+    // Под открытый ворот голова берёт с запасом и кожу вокруг шеи — но не одежду.
+    const isSkin = await createColorTest(
+      body.primitive.getMaterial().getBaseColorTexture(),
+      isSkinColor,
     );
-};
+    const isBare = (vertex) =>
+      isHead(vertex) ||
+      (getLevel(vertex.position) > 0.775 && radius(vertex) < 0.115 && isSkin(vertex.uv));
+    const openHead = filterTriangles(indices, (triangle) =>
+      triangle.every((i) => isBare(vertices[i])),
+    );
+
+    // Лицо закреплено за головой целиком, шея — отчасти: по этому и отличаем, что сужать.
+    const getNeckShare = (vertex) => Math.min(1, (1 - weightOf(vertex, HEAD_BONES)) / 0.3);
+    const shaped = vertices.map((vertex) => {
+      const { position } = vertex;
+      const share = getNeckShare(vertex);
+      const level = getLevel(position);
+      if (level > 0.9 || radius(vertex) > 0.075 || share < 0.01) return vertex;
+      const taper =
+        1 -
+        0.26 * Math.min(1, (0.9 - level) / 0.03) -
+        0.3 * Math.min(1, Math.max(0, 0.868 - level) / 0.036);
+      const fitted = Math.min(taper, level < COLLAR.top ? COLLAR.radius / radius(vertex) : 1);
+      const narrow = 1 - (1 - fitted) * share;
+      return {
+        ...vertex,
+        position: new Vector3(
+          neck.x + 0.006 * share + (position.x - neck.x) * narrow,
+          position.y,
+          neck.z + (position.z - neck.z) * narrow,
+        ),
+      };
+    });
+
+    const bodyNode = findMeshNode(root, body.mesh).setName('BodyMesh');
+    // Вершины исходника сжаты: в мировые координаты их возвращает скин, одинаково для всех костей.
+    const toSource = body.binds[0]
+      .clone()
+      .multiply(new Matrix4().fromArray(skin.getInverseBindMatrices().getElement(0, [])))
+      .invert();
+    const hands = createHands(body, joints);
+    // Под глухой воротник шея сужена, под открытый — такая же, как у самого героя.
+    for (const [name, list, triangles] of [
+      ['HeadMesh', shaped, head],
+      ['OpenHeadMesh', vertices, openHead],
+      ['HandsMesh', hands.vertices, filterTriangles(indices, hands.isHand)],
+    ])
+      bodyNode.getParentNode().addChild(
+        addSkinnedMesh(document, {
+          name,
+          skin,
+          vertices: list,
+          indices: triangles,
+          material: body.primitive.getMaterial(),
+          toSource,
+        }),
+      );
+  };
 
 /** Базис с осью `axis`, развёрнутый лицом к `front`. */
 const basis = (axis, front) => {
@@ -286,8 +295,13 @@ const createPauldronFix = (hero, { turn, roll, pitch, forward, up }) => {
   };
 };
 
-/** Кожа ли в этой точке текстуры: по ней узнаём остатки чужой шеи. */
-const createSkinTest = async (texture) => {
+const isSkinColor = (red, green, blue) =>
+  red > 80 && red > green * 1.2 && green > blue * 1.08 && green > 38;
+const isSteelColor = (red, green, blue) =>
+  Math.min(red, green, blue) > 0.7 * Math.max(red, green, blue);
+
+/** Проверка цвета в точке текстуры: по нему узнаём чужую кожу и сталь. */
+const createColorTest = async (texture, isColor) => {
   const { data, info } = await sharp(texture.getImage(), { failOn: 'none' })
     .removeAlpha()
     .raw()
@@ -295,8 +309,7 @@ const createSkinTest = async (texture) => {
   const pixel = (value, size) => Math.min(size - 1, Math.max(0, Math.floor(value * size)));
   return ([u, v]) => {
     const offset = (pixel(v, info.height) * info.width + pixel(u, info.width)) * 3;
-    const [red, green, blue] = data.subarray(offset, offset + 3);
-    return red > 80 && red > green * 1.2 && green > blue * 1.08 && green > 38;
+    return isColor(...data.subarray(offset, offset + 3));
   };
 };
 
@@ -377,7 +390,7 @@ const openCollar = async (hero, { vertices, material, isSkin, getLevel, getRadiu
 
 /**
  * Превращает документ героя в доспех: остаются скелет в исходной позе и тело доспеха без
- * головы. Кости называются так же, поэтому в игре меш просто вешается на скелет героя.
+ * головы и кистей. Кости называются так же, поэтому в игре меш просто вешается на скелет героя.
  *
  * @param armorDocument доспех из генератора со скелетом
  * @param hero описание героя, на которого надевают: суставы, посадка головы, стойка
@@ -424,7 +437,11 @@ export const fitArmor =
     });
 
     const source = armor.primitive.getMaterial();
-    const isSkin = await createSkinTest(source.getBaseColorTexture());
+    const [isSkin, isSteel] = await Promise.all(
+      [isSkinColor, isSteelColor].map((test) =>
+        createColorTest(source.getBaseColorTexture(), test),
+      ),
+    );
     const neck = hero.jointAt('NeckTwist01');
     const headWeight = armor.vertices.map((v) => armor.weightOf(v, /Head|Eye|Facial|NeckTwist02/));
     const getLevel = createNeckLevel(neck);
@@ -438,9 +455,11 @@ export const fitArmor =
       return isSkin(uv) || headWeight[i] > 0.4;
     };
     const isAboveCollar = (i) => headWeight[i] > 0.5 && getLevel(vertices[i].position) > COLLAR.top;
+    const isOwnHand = createHandCut(hero, vertices, { isSkin, isSteel });
     const indices = filterTriangles(
       armor.indices,
       (triangle) =>
+        !isOwnHand(triangle) &&
         !triangle.some(isAboveCollar) &&
         !triangle.every((i) => headWeight[i] > 0.5) &&
         triangle.filter(isLeftover).length < (isOpen ? 3 : 2),

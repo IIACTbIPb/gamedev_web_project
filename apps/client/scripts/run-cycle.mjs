@@ -1,4 +1,5 @@
 import { createBodyRig, pitchTurn, rollTurn, yawTurn } from './body-rig.mjs';
+import { loopCurve } from './curves.mjs';
 
 /**
  * Бег, построенный с нуля по покадровому разбору видео Metin2 спереди, сзади и сбоку (16
@@ -75,35 +76,6 @@ const REACH_AT = 0.9;
 const ARMS = { pitch: [-56, 44], out: [30, 20], bend: [56, 42], lowerOut: [16, -8] };
 
 const wave = (phase) => Math.cos(2 * Math.PI * phase);
-
-/** Гладкая замкнутая кривая через ключи [фаза, значение]. */
-const loopCurve = (keys) => {
-  const count = keys.length;
-  const key = (i) => {
-    const turn = Math.floor(i / count);
-    const [phase, value] = keys[i - turn * count];
-    return [phase + turn, value];
-  };
-  const slope = (i) => {
-    const [[p0, v0], [p1, v1], [p2, v2]] = [key(i - 1), key(i), key(i + 1)];
-    const [before, after] = [(v1 - v0) / (p1 - p0), (v2 - v1) / (p2 - p1)];
-    return (before * (p2 - p1) + after * (p1 - p0)) / (p2 - p0);
-  };
-  return (at) => {
-    const phase = at - Math.floor(at);
-    let i = count - 1;
-    while (i > 0 && keys[i][0] > phase) i--;
-    const [[p0, v0], [p1, v1]] = [key(i), key(i + 1)];
-    const span = p1 - p0;
-    const t = (phase - p0) / span;
-    return (
-      v0 * (1 + 2 * t) * (1 - t) ** 2 +
-      slope(i) * span * t * (1 - t) ** 2 +
-      v1 * t * t * (3 - 2 * t) +
-      slope(i + 1) * span * t * t * (t - 1)
-    );
-  };
-};
 
 /**
  * Создавать, пока скелет стоит в исходной позе.

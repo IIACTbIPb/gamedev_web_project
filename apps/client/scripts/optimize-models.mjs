@@ -7,14 +7,26 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
-import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
-import { dedup, meshopt, prune, resample, simplify, weld } from '@gltf-transform/functions';
+import { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureWebP } from '@gltf-transform/extensions';
+import {
+  dedup,
+  meshopt,
+  prune,
+  reorder,
+  resample,
+  simplify,
+  weld,
+} from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { replaceHead } from './head.mjs';
-import { addHead, fitArmor } from './outfit.mjs';
+import { addSharedParts, fitArmor } from './outfit.mjs';
 import { straightenHead } from './posture.mjs';
 import { prepareCharacter } from './prepare-character.mjs';
+import { addWeaponSocket, forgeWeapon } from './weapon.mjs';
+
+/** В стойке с оружием запястье поднимает клинок вверх и наружу. */
+const WARRIOR_GUARD = { raise: -3, turn: 41 };
 
 /** Границы клипов — секунды исходника: из длинных движений оставлен сам удар. */
 const WARRIOR = {
@@ -46,6 +58,23 @@ const WARRIOR = {
     forward: 0.0115,
     middle: 0.0091,
   },
+  // Кулак развёрнут к телу; запястье возвращает клинок вперёд и чуть наружу и опускает его,
+  // чтобы на бегу он не проходил у лица.
+  grip: {
+    fist: -12,
+    shift: [0, 0.03, 0.04],
+    raise: -25,
+    turn: 24,
+    poses: {
+      IdleArmed: [[0, WARRIOR_GUARD]],
+      Slash: [
+        [0, WARRIOR_GUARD],
+        [0.2, {}],
+        [0.6, {}],
+        [1, WARRIOR_GUARD],
+      ],
+    },
+  },
   // Кулаки всегда сжаты, как на арте.
   rigid: /_(Hand|Thumb|Index|Mid|Ring|Pinky)/,
   clips: {
@@ -58,6 +87,8 @@ const WARRIOR = {
       level: { bones: /^(Waist|Spine|Neck|Head$)|Clavicle/, chestLeft: 6, sway: 0.5 },
       rigid: /^(BoneRoot|Hip|Pelvis)$|_(Thigh|Calf|Knee|Foot|Toe)/,
     },
+    // Стойка с оружием в руке, построена кодом.
+    IdleArmed: { build: 'guard', duration: 4 },
     Walk: {
       source: 'walk.001',
       root: 'loop',
@@ -72,6 +103,18 @@ const WARRIOR = {
     Punch: { source: 'box_01.001', from: 0.28, to: 1.1, root: 'lock' },
     // Удар ногой в исходнике направлен влево — доворачиваем вперёд.
     Kick: { source: 'front_kick_01.001', from: 0.64, to: 1.85, root: 'lock', yaw: -90 },
+    // С оружием рука поднята над головой: в исходном движении меч проходит сквозь ногу.
+    KickArmed: {
+      source: 'front_kick_01.001',
+      from: 0.64,
+      to: 1.85,
+      root: 'lock',
+      yaw: -90,
+      arms: { pitch: [20, 125], out: [28, 45], bend: [70, 40], lowerOut: [10, 40] },
+      lead: 1,
+    },
+    // Удар мечом, построен кодом. Длительность — castTime навыка.
+    Slash: { build: 'slash', duration: 0.5 },
     Hit: { source: 'hit_to_body_01.001', from: 0.1, to: 0.92, root: 'lock' },
     Death: { source: 'fall.001', from: 0.95, to: 2.5, root: 'keep' },
   },
@@ -83,6 +126,7 @@ const WARRIOR = {
  * armor — доспех героя, см. outfit.mjs: `hero` — файл героя из этого же списка, его суставы,
  *   голова и стойка подставятся сами; `wrists` — где у доспеха запястья. Для открытой шеи
  *   укажите `collar: 'open'`, для кривых наплечников — `pauldrons`.
+ * weapon — оружие, см. weapon.mjs. Как его держит герой, задаёт `grip` в описании героя.
  */
 const MODELS = [
   { file: 'WarriorMetin.glb', simplifyRatio: 0.04, textureSize: 1024 },
@@ -100,6 +144,19 @@ const MODELS = [
       pauldrons: { turn: 3.6, roll: 1.5, pitch: 2.6, forward: 0.0075, up: -0.0035 },
     },
   },
+  {
+    file: 'weapons/crimson-sword.glb',
+    simplifyRatio: 1,
+    textureSize: 1024,
+    weapon: {
+      length: 1.75,
+      handle: [
+        [0.115, -0.036],
+        [0.195, -0.024],
+      ],
+      thickness: 0.65,
+    },
+  },
 ];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -114,6 +171,18 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 // Можно перечислить файлы: node scripts/optimize-models.mjs heroes/warrior.glb
 const only = process.argv.slice(2);
 
+/**
+ * Сжатие без квантования. Оно сдвигает вершины, а поправку пишет в узел модели; у оружия же
+ * начало координат — рукоять, и игра берёт геометрию без узла.
+ */
+const compressInPlace = async (document) => {
+  await document.transform(reorder({ encoder: MeshoptEncoder }));
+  document
+    .createExtension(EXTMeshoptCompression)
+    .setRequired(true)
+    .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+};
+
 const readSource = (file) => io.read(path.join(root, 'assets-src', file));
 
 const findHero = (file) => {
@@ -122,7 +191,7 @@ const findHero = (file) => {
   return hero;
 };
 
-for (const { file, simplifyRatio, textureSize, character, armor } of MODELS) {
+for (const { file, simplifyRatio, textureSize, character, armor, weapon } of MODELS) {
   if (only.length > 0 && !only.includes(file)) continue;
   const source = await readSource(file);
   const document = armor ? await readSource(armor.hero) : source;
@@ -130,6 +199,7 @@ for (const { file, simplifyRatio, textureSize, character, armor } of MODELS) {
   const heroHead = hero?.newHead && (await readSource(hero.newHead.file));
   if (character && heroHead)
     await document.transform(replaceHead(heroHead, { ...hero.newHead, head: hero.head }));
+  if (weapon) await document.transform(forgeWeapon(weapon));
   if (armor) await document.transform(fitArmor(source, { ...armor, hero, heroHead }), prune());
 
   // Текстуры перекодируем первыми: у части исходников повреждены JPEG-маркеры,
@@ -144,15 +214,23 @@ for (const { file, simplifyRatio, textureSize, character, armor } of MODELS) {
   }
 
   await document.transform(
-    ...(character ? [addHead(), straightenHead(character.head), prepareCharacter(character)] : []),
+    ...(character
+      ? [
+          addSharedParts(character),
+          straightenHead(character.head),
+          prepareCharacter(character),
+          addWeaponSocket(character.grip),
+        ]
+      : []),
     dedup(),
     weld(),
     ...(simplifyRatio < 1
       ? [simplify({ simplifier: MeshoptSimplifier, ratio: simplifyRatio, error: 0.01 })]
       : []),
     resample(),
-    prune(),
-    meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+    // Место под оружие — пустой узел, и его надо сохранить.
+    prune({ keepLeaves: Boolean(character) }),
+    ...(weapon ? [compressInPlace] : [meshopt({ encoder: MeshoptEncoder, level: 'medium' })]),
   );
 
   await io.write(path.join(root, 'public', file), document);

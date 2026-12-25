@@ -1,11 +1,14 @@
 import { MAX_REFINE } from '@game/shared';
-import { ARMOR_SPARKS } from '@/content/armorSparks';
+import { Mesh, Vector3, type BufferGeometry, type Object3D } from 'three';
+import { ARMOR_SPARKS, WEAPON_SPARKS } from '@/content/gearSparks';
 import { STATUS_VIEWS } from '@/content/statuses';
 import { updateShine } from '@/engine/materials/shine';
 import type { TrailDefinition } from '@/engine/vfx/types';
+import { HELD_WEAPON, getBlade } from '../actors/holdWeapon';
 import type { System } from '../context';
 import { vfx } from '../vfx';
 import {
+  Avatar,
   Health,
   Motion,
   Outfit,
@@ -44,14 +47,34 @@ const emitTrails: System = ({ now, delta }) => {
   }
 };
 
-const emitArmorSparks: System = ({ now, delta }) => {
+const bladePoint = new Vector3();
+
+/** Случайная точка клинка в мире. */
+const pickBladePoint = (weapon: Object3D | undefined): Vector3 | null => {
+  if (!(weapon instanceof Mesh)) return null;
+  const { from, to } = getBlade(weapon.geometry as BufferGeometry);
+  bladePoint.lerpVectors(from, to, Math.random());
+  return bladePoint.applyMatrix4(weapon.matrixWorld);
+};
+
+const emitGearSparks: System = ({ now, delta }) => {
   for (const entity of world.query(Outfit, Health, Position)) {
-    const { armor } = entity.get(Outfit)!.equipment;
-    if (armor?.refine !== MAX_REFINE || entity.get(Health)!.hp <= 0) continue;
-    if (isHidden(entity, now)) continue;
-    const sparks = ARMOR_SPARKS[armor.itemId];
-    for (let i = countSteps(sparks, now, delta); i > 0; i--)
-      sparks.emit(vfx.particles, entity.get(Position)!, false);
+    const { armor, weapon } = entity.get(Outfit)!.equipment;
+    if (armor?.refine !== MAX_REFINE && weapon?.refine !== MAX_REFINE) continue;
+    if (entity.get(Health)!.hp <= 0 || isHidden(entity, now)) continue;
+
+    if (armor?.refine === MAX_REFINE) {
+      const sparks = ARMOR_SPARKS[armor.itemId];
+      for (let i = countSteps(sparks, now, delta); i > 0; i--)
+        sparks.emit(vfx.particles, entity.get(Position)!, false);
+    }
+    if (weapon?.refine === MAX_REFINE) {
+      const sparks = WEAPON_SPARKS[weapon.itemId];
+      for (let i = countSteps(sparks, now, delta); i > 0; i--) {
+        const point = pickBladePoint(entity.get(Avatar)?.getObjectByName(HELD_WEAPON));
+        if (point) sparks.emit(vfx.particles, point, false);
+      }
+    }
   }
 };
 
@@ -59,7 +82,7 @@ const emitArmorSparks: System = ({ now, delta }) => {
 export const effectsSystem: System = (context) => {
   playDueEffects(context);
   emitTrails(context);
-  emitArmorSparks(context);
+  emitGearSparks(context);
   updateShine(context.now);
   vfx.update(context.delta);
 };

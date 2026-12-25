@@ -11,7 +11,7 @@ export interface Stats {
 
 export type StatId = keyof Stats;
 
-/** Поправка от статуса, а в будущем — от экипировки или таланта. */
+/** Поправка от статуса или снаряжения, а в будущем — от таланта. */
 export interface StatModifier {
   stat: StatId;
   add?: number;

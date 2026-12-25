@@ -1,16 +1,16 @@
-import type { ArchetypeId, WornItem } from '@game/shared';
+import type { ArchetypeId, Equipment } from '@game/shared';
 import { useFrame, type ThreeElements } from '@react-three/fiber';
 import { getActorView } from '@/content/registry';
 import { useActorModel } from './useActorModel';
 
 type ActorPreviewProps = Omit<ThreeElements['group'], 'id'> & {
   archetypeId: ArchetypeId;
-  worn?: WornItem;
+  equipment?: Equipment;
 };
 
 /** Существо вне мира: стоит и дышит. */
-export const ActorPreview = ({ archetypeId, worn, ...props }: ActorPreviewProps) => {
-  const { object, animator } = useActorModel(archetypeId, worn);
+export const ActorPreview = ({ archetypeId, equipment, ...props }: ActorPreviewProps) => {
+  const { object, animator } = useActorModel(archetypeId, equipment);
   const { locomotion } = getActorView(archetypeId);
 
   useFrame((_, delta) => {

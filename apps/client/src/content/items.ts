@@ -42,6 +42,11 @@ export const ITEM_VIEWS: Record<ItemId, ItemView> = {
     symbol: '🧪',
   },
   banditBadge: { name: 'Знак бандита', description: 'Трофей', symbol: '🎖️' },
+  crimsonSword10: {
+    name: 'Меч багрового клыка',
+    description: 'Тёмный клинок с рогатой гардой',
+    symbol: '🗡️',
+  },
   warriorArmor10: {
     name: 'Доспех багровой стали',
     description: 'Воронёная сталь с рогатыми наплечниками',
@@ -49,7 +54,13 @@ export const ITEM_VIEWS: Record<ItemId, ItemView> = {
   },
 };
 
-export const SLOT_NAMES: Record<EquipSlot, string> = { armor: 'Доспех' };
+export const SLOT_NAMES: Record<EquipSlot, string> = { weapon: 'Оружие', armor: 'Доспех' };
+
+/** Что вместо снаряжения, когда место пустует. */
+export const EMPTY_SLOTS: Record<EquipSlot, string> = {
+  weapon: 'Голые руки',
+  armor: 'Обычная одежда',
+};
 
 export const EQUIP_PROBLEMS: Record<EquipProblem, string> = {
   notEquipment: 'Это нельзя надеть',
@@ -64,15 +75,21 @@ const STAT_NAMES: Record<StatId, string> = {
   armor: 'Защита',
 };
 
+/** Множитель 1.3 — это «+30%». */
+const formatShare = (multiply = 1): string => {
+  const percent = Math.round((multiply - 1) * 100);
+  return `${percent < 0 ? '' : '+'}${percent}%`;
+};
+
 /** Название с заточкой: «Доспех +7». */
 export const getItemName = (id: ItemId, refine = 0): string =>
   refine > 0 ? `${ITEM_VIEWS[id].name} +${refine}` : ITEM_VIEWS[id].name;
 
-/** Характеристики снаряжения с учётом заточки: «Защита +40». */
+/** Характеристики снаряжения с учётом заточки: «Защита +40», «Сила +30%». */
 export const describeStats = (id: ItemId, refine = 0): string[] =>
   getRefinedModifiers(id, refine).map(({ stat, add, multiply }) =>
     add === undefined
-      ? `${STAT_NAMES[stat]} ×${multiply}`
+      ? `${STAT_NAMES[stat]} ${formatShare(multiply)}`
       : `${STAT_NAMES[stat]} ${add > 0 ? '+' : ''}${add}`,
   );
 
@@ -85,7 +102,7 @@ export const describeItem = (id: ItemId, refine = 0): string => {
   return [
     name,
     description,
-    `${CLASS_NAMES[equip.classId]}, с ${equip.level} уровня`,
+    `${equip.classId ? CLASS_NAMES[equip.classId] : 'Любой класс'}, с ${equip.level} уровня`,
     ...describeStats(id, refine),
   ].join('\n');
 };

@@ -6,6 +6,7 @@ import {
   getRefineCost,
   isEquipItemId,
   isNearNpc,
+  putOn,
   type EquipSlot,
   type ItemStack,
   type NpcId,
@@ -46,7 +47,7 @@ export class EquipmentSystem {
     const { slot } = getItem(item.itemId).equip!;
     const previous = player.equipment[slot];
     player.inventory.replace(index, previous ? toStack(previous) : null);
-    player.equipment[slot] = item;
+    putOn(player.equipment, item);
     this.inventory.sync(player);
     this.showOutfit(player);
   }
@@ -79,7 +80,7 @@ export class EquipmentSystem {
     const isSuccess = this.zone.random() < cost.chance;
     const result = isSuccess ? { ...item, refine: item.refine + 1 } : item;
     if ('bag' in target) player.inventory.replace(target.bag, toStack(result));
-    else player.equipment[target.worn] = result;
+    else putOn(player.equipment, result);
 
     this.inventory.sync(player);
     this.inventory.addGold(player, -cost.gold);

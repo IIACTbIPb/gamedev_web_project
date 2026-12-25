@@ -10,11 +10,15 @@ const views = LIVE_ARCHETYPE_IDS.map(getActorView);
 const abilities = views.flatMap((view) => Object.values(view.abilities));
 
 export const EFFECTS: ReadonlySet<EffectDefinition> = new Set(
-  abilities.flatMap(({ effect }) => effect ?? []),
+  abilities.flatMap(({ effect, armed }) => [effect ?? [], armed?.effect ?? []].flat()),
 );
 
 export const SOUNDS: ReadonlySet<string> = new Set([
   ...views.flatMap(({ reactions }) => reactions.deathSounds ?? []),
-  ...abilities.flatMap(({ sounds = [], aim }) => [...sounds, ...(aim?.sounds ?? [])]),
+  ...abilities.flatMap(({ sounds = [], aim, armed }) => [
+    ...sounds,
+    ...(aim?.sounds ?? []),
+    ...(armed?.sounds ?? []),
+  ]),
   ...Object.values(UI_SOUNDS),
 ]);

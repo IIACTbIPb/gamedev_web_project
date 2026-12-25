@@ -1,5 +1,5 @@
 import type { Effect } from '../combat';
-import type { EquipDefinition } from './equipment';
+import type { EquipDefinition, EquipSlot } from './equipment';
 
 export interface ItemDefinition {
   /** Сколько штук помещается в одну ячейку. */
@@ -39,6 +39,17 @@ export const ITEMS = {
   iceClaw: { maxStack: 50, value: 78 },
   banditBadge: { maxStack: 99, value: 15 },
 
+  // Оружие
+  crimsonSword10: {
+    maxStack: 1,
+    value: 260,
+    equip: {
+      slot: 'weapon',
+      level: 10,
+      modifiers: [{ stat: 'power', multiply: 1.3 }],
+    },
+  },
+
   // Доспехи
   warriorArmor10: {
     maxStack: 1,
@@ -61,6 +72,11 @@ export type ItemId = keyof typeof ITEMS;
 export type EquipItemId = {
   [Id in ItemId]: (typeof ITEMS)[Id] extends { equip: EquipDefinition } ? Id : never;
 }[ItemId];
+
+/** Предметы одного места: у каждого вида снаряжения своё представление на клиенте. */
+export type ItemIdInSlot<Slot extends EquipSlot> = {
+  [Id in EquipItemId]: (typeof ITEMS)[Id]['equip']['slot'] extends Slot ? Id : never;
+}[EquipItemId];
 
 export const getItem = (id: ItemId): ItemDefinition => ITEMS[id];
 

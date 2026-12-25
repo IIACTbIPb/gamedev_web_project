@@ -9,7 +9,16 @@ import { Vector3 } from 'three';
 import { getActorView } from '@/content/registry';
 import { audio } from '@/engine/audio/AudioEngine';
 import { gameNow } from './time';
-import { Action, Identity, Motion, PendingEffect, Position, Projectile, world } from './world';
+import {
+  Action,
+  Identity,
+  Motion,
+  Outfit,
+  PendingEffect,
+  Position,
+  Projectile,
+  world,
+} from './world';
 
 type CastPresentation = Omit<AbilityCastEvent, 'actorId'>;
 
@@ -23,8 +32,10 @@ export const presentCast = (
 ): void => {
   const { id, archetypeId } = entity.get(Identity)!;
   const ability = getAbility(archetypeId, slot);
-  const view = getActorView(archetypeId).abilities[slot];
-  if (!ability || !view) return;
+  const bare = getActorView(archetypeId).abilities[slot];
+  if (!ability || !bare) return;
+  const isArmed = entity.get(Outfit)!.equipment.weapon !== undefined;
+  const view = isArmed ? { ...bare, ...bare.armed } : bare;
 
   const now = gameNow();
   entity.get(Motion)!.yaw = yaw;

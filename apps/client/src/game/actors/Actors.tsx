@@ -28,7 +28,9 @@ const HIDDEN_OPACITY = 0.3;
 
 /** Анимация — чистая функция состояния: смерть > навык > прицел > движение > реакция на удар. */
 const resolveAnimation = (entity: Entity): { name: string; token: number } => {
-  const { reactions, abilities, locomotion } = getActorView(entity.get(Identity)!.archetypeId);
+  const { reactions, abilities, locomotion, armedLocomotion } = getActorView(
+    entity.get(Identity)!.archetypeId,
+  );
   const motion = entity.get(Motion)!;
   const { animation, startedAt, until, isLocking } = entity.get(Action)!;
 
@@ -38,14 +40,16 @@ const resolveAnimation = (entity: Entity): { name: string; token: number } => {
     return { name: animation, token: startedAt };
   if (motion.aiming && abilities.primary?.aim)
     return { name: abilities.primary.aim.animation, token: 0 };
-  return { name: locomotion[motion.locomotion], token: 0 };
+  const isArmed = entity.get(Outfit)!.equipment.weapon !== undefined;
+  const armed = isArmed ? armedLocomotion?.[motion.locomotion] : undefined;
+  return { name: armed ?? locomotion[motion.locomotion], token: 0 };
 };
 
 const ActorBody = ({ entity }: { entity: Entity }) => {
   const [{ archetypeId }] = useState(() => entity.get(Identity)!);
   const { object, animator, setYaw, setOpacity } = useActorModel(
     archetypeId,
-    useTrait(entity, Outfit)?.equipment.armor,
+    useTrait(entity, Outfit)?.equipment,
   );
 
   useFrame((_, delta) => {

@@ -14,6 +14,8 @@ export interface AbilityView<Animation extends string = string> {
   aim?: { animation: Animation; sounds?: readonly string[] };
   /** Разовый эффект в момент удара. */
   effect?: EffectDefinition;
+  /** Что меняется с оружием в руке; остальное берётся отсюда же. */
+  armed?: Pick<AbilityView<Animation>, 'animation' | 'sounds' | 'effect'>;
 }
 
 export interface ModelView {
@@ -53,6 +55,8 @@ export interface ActorView<
   /** Настройки клипов; ключ — имя клипа в файле. */
   animations: Record<Animation, AnimationSettings>;
   locomotion: Record<Locomotion, NoInfer<Animation>>;
+  /** Что меняется в движениях с оружием в руке. */
+  armedLocomotion?: Partial<Record<Locomotion, NoInfer<Animation>>>;
   reactions: {
     hit: readonly NoInfer<Animation>[];
     death: NoInfer<Animation>;

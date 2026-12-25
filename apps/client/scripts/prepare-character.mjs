@@ -1,16 +1,20 @@
 import { getBounds } from '@gltf-transform/core';
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { createGuard } from './guard.mjs';
 import { closeLoop, createPoseFixes, fitStep } from './pose-fixes.mjs';
 import { createLeveling } from './posture.mjs';
 import { createRunCycle } from './run-cycle.mjs';
 import { moveJoints } from './skeleton.mjs';
+import { createSlash } from './slash.mjs';
 import { readBody } from './skinned-body.mjs';
 import { getStance } from './stance.mjs';
 
 const FRAME_RATE = 30;
-/** Движения, построенные кодом. Бег короткий и быстрый, поэтому ключей ему нужно больше. */
+/** Движения, построенные кодом. Чем движение быстрее, тем больше ключей ему нужно. */
 const BUILT = {
   run: { create: createRunCycle, frameRate: 60 },
+  slash: { create: createSlash, frameRate: 60 },
+  guard: { create: createGuard, frameRate: 20 },
 };
 const DEGREES = Math.PI / 180;
 
@@ -87,13 +91,14 @@ const bakeCycle = (addTrack, times, bones, hipsNode, pose) => {
  * @param rigid  кости, которые во всех клипах остаются в исходной позе. Генератор часто
  *   неверно переносит поворот кистей, и предплечье у запястья скручивается в «фантик».
  * @param clips  имя в игре → { source, from, to, root, yaw, rigid, arms, cycles, spreadLegs }
- *   или { build, duration, … } — движение из кода (run-cycle.mjs)
+ *   или { build, duration, … } — движение из кода (run-cycle.mjs, slash.mjs, guard.mjs)
  *   вместо клипа из исходника.
  *   `root` — что делать с перемещением: `keep` — оставить, `loop` — убрать снос вперёд,
  *   сохранив покачивание, и замкнуть цикл, `lock` — держать таз над точкой опоры, `pin` — и по высоте тоже.
  *   `yaw` доворачивает клип, если удар в нём направлен вбок.
  *   `rigid` — кости, неподвижные только в этом клипе.
  *   `arms` — углы рук вместо исходных, `cycles` — сколько в клипе циклов шага для их взмаха.
+ *   Без шага руки стоят на месте; `lead: 1` ставит их порознь: пара углов — левой и правой.
  *   `spreadLegs` — градусы, см. pose-fixes.mjs.
  *   `level` — выровнять кости, которые движение перекосило, см. posture.mjs.
  */
@@ -146,7 +151,7 @@ export const prepareCharacter =
       const source = animations.find((animation) => animation.getName() === clip.source);
       if (!source) throw new Error(`Нет клипа «${clip.source}» для «${name}»`);
       const { from = getStart(source), to = getDuration(source), root: rootMode } = clip;
-      const { yaw: clipYaw = 0, arms, cycles, spreadLegs, level } = clip;
+      const { yaw: clipYaw = 0, arms, cycles, lead = 0, spreadLegs, level } = clip;
       const frames = Math.round((to - from) * FRAME_RATE);
       const times = Array.from({ length: frames + 1 }, (_, i) => ((to - from) * i) / frames);
       // Кость без дорожки остаётся в исходной позе.
@@ -177,7 +182,7 @@ export const prepareCharacter =
         applySource(time);
         return fixes.stride();
       });
-      const step = cycles ? fitStep(strides, cycles) : () => 0;
+      const step = cycles ? fitStep(strides, cycles) : () => lead;
       const pose = (time, frame) => {
         applySource(time);
         levelPose?.();

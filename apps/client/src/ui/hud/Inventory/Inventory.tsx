@@ -7,7 +7,14 @@ import {
 } from '@game/shared';
 import { useQueryFirst, useTrait } from 'koota/react';
 import type { MouseEvent } from 'react';
-import { EQUIP_PROBLEMS, ITEM_VIEWS, SLOT_NAMES, describeItem, getItemName } from '@/content/items';
+import {
+  EMPTY_SLOTS,
+  EQUIP_PROBLEMS,
+  ITEM_VIEWS,
+  SLOT_NAMES,
+  describeItem,
+  getItemName,
+} from '@/content/items';
 import { session } from '@/game/network/session';
 import { Identity, IsLocal } from '@/game/world';
 import { useGameStore } from '@/state';
@@ -65,7 +72,7 @@ const WornSlot = ({ slot }: { slot: EquipSlot }) => {
       </button>
       <div>
         <div className={styles.slotName}>{SLOT_NAMES[slot]}</div>
-        <div>{name ?? 'Обычная одежда'}</div>
+        <div>{name ?? EMPTY_SLOTS[slot]}</div>
       </div>
     </div>
   );

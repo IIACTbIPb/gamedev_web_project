@@ -30,5 +30,6 @@ export const banditChief = {
     { itemId: 'healthPotion', chance: 1, quantity: 3 },
     { itemId: 'banditBadge', chance: 1, quantity: 5 },
     { itemId: 'warriorArmor10', chance: 0.4, quantity: 1 },
+    { itemId: 'crimsonSword10', chance: 0.4, quantity: 1 },
   ],
 } as const satisfies CreatureDefinition;

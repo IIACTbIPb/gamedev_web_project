@@ -1,28 +1,34 @@
 import type { ClassId, HeroId } from '../archetypes';
 import type { StatModifier } from '../combat';
-import { getItem, isItemId, type EquipItemId, type ItemId } from './items';
+import { getItem, isItemId, type EquipItemId, type ItemId, type ItemIdInSlot } from './items';
 import { getRefinedModifiers } from './refine';
 
 /** Места для снаряжения. Новое место — строка здесь и подпись в интерфейсе. */
-export const EQUIP_SLOTS = ['armor'] as const;
+export const EQUIP_SLOTS = ['weapon', 'armor'] as const;
 export type EquipSlot = (typeof EQUIP_SLOTS)[number];
 
 export interface EquipDefinition {
   slot: EquipSlot;
-  /** Кому подходит и с какого уровня. */
-  classId: ClassId;
+  /** Кому подходит; без этого поля — любому классу. */
+  classId?: ClassId;
+  /** С какого уровня. */
   level: number;
   /** Характеристики без заточки. */
   modifiers: readonly StatModifier[];
 }
 
-export interface WornItem {
-  itemId: EquipItemId;
+export interface WornItem<Id extends EquipItemId = EquipItemId> {
+  itemId: Id;
   refine: number;
 }
 
 /** Что надето. Пустых мест в объекте нет. */
-export type Equipment = Partial<Record<EquipSlot, WornItem>>;
+export type Equipment = { [Slot in EquipSlot]?: WornItem<ItemIdInSlot<Slot>> };
+
+/** Кладёт предмет на его место: какое оно, знает сам предмет. */
+export const putOn = (equipment: Equipment, item: WornItem): void => {
+  Object.assign(equipment, { [getItem(item.itemId).equip!.slot]: item });
+};
 
 export type EquipProblem = 'notEquipment' | 'wrongClass' | 'lowLevel';
 
@@ -34,7 +40,7 @@ export const getEquipProblem = (
 ): EquipProblem | null => {
   const { equip } = getItem(itemId);
   if (!equip) return 'notEquipment';
-  if (equip.classId !== classId) return 'wrongClass';
+  if (equip.classId && equip.classId !== classId) return 'wrongClass';
   return level < equip.level ? 'lowLevel' : null;
 };
 

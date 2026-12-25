@@ -9,6 +9,8 @@ export interface ShineOptions {
   silk: number;
   /** Свечение по краям силуэта. */
   glow: number;
+  /** Насколько сталь раскалена: светится сама, а не только по краям. */
+  heat: number;
   /** Мерцающие точки на металле. */
   sparkle: number;
 }
@@ -17,11 +19,11 @@ export interface ShineOptions {
 const REFLECTION_BOOST = 3.2;
 
 /** Одно время на все сияющие материалы, секунды. */
-const time = { value: 0 };
+export const shineTime = { value: 0 };
 
 /** Вызывать каждый кадр, пока на экране есть хоть что-то сияющее. */
 export const updateShine = (now: number): void => {
-  time.value = now;
+  shineTime.value = now;
 };
 
 const vertexVaryings = /* glsl */ `
@@ -34,6 +36,7 @@ const fragmentUniforms = /* glsl */ `
   uniform float uShineMetal;
   uniform float uShineSilk;
   uniform float uShineGlow;
+  uniform float uShineHeat;
   uniform float uShineSparkle;
   varying vec2 vShineUv;
 `;
@@ -62,6 +65,7 @@ const fragmentShine = /* glsl */ `
     float rim = pow(1.0 - clamp(dot(view, normal), 0.0, 1.0), 2.4);
     float pulse = 0.75 + 0.25 * sin(uShineTime * 2.2);
     totalEmissiveRadiance += uShineColor * rim * pulse * uShineGlow * 0.6;
+    totalEmissiveRadiance += uShineColor * shineSteel * pulse * uShineHeat * 0.22;
 
     // Воображаемый свет медленно ходит вокруг: отблеск скользит по граням и у стоящего героя.
     vec3 lamp = normalize(vec3(sin(uShineTime * 0.9), 0.55 + 0.35 * sin(uShineTime * 0.6), 0.75));
@@ -92,6 +96,7 @@ const fragmentShine = /* glsl */ `
  * участки отражения приглушаем — контраст и отличает полированный металл от серой краски.
  */
 const fragmentReflections = /* glsl */ `
+  #ifdef USE_ENVMAP
   {
     float plain = 1.0 / ${REFLECTION_BOOST.toFixed(2)};
     float brightness = dot(radiance, vec3(0.333)) / max(envMapIntensity, 0.001);
@@ -99,20 +104,22 @@ const fragmentReflections = /* glsl */ `
     iblIrradiance *= plain;
     radiance *= mix(plain, contrast, shineMetal);
   }
+  #endif
 `;
 
 /** Добавляет материалу металл и сияние. Мешу с ним нужен ещё `reflectScene`. */
 export const addShine = (
   material: MeshStandardMaterial,
-  { color, metal, silk, glow, sparkle }: ShineOptions,
+  { color, metal, silk, glow, heat, sparkle }: ShineOptions,
 ): void =>
   patchMaterial(material, 'shine', (shader) => {
     Object.assign(shader.uniforms, {
-      uShineTime: time,
+      uShineTime: shineTime,
       uShineColor: { value: new Color(color) },
       uShineMetal: { value: metal },
       uShineSilk: { value: silk },
       uShineGlow: { value: glow },
+      uShineHeat: { value: heat },
       uShineSparkle: { value: sparkle },
     });
     shader.vertexShader = shader.vertexShader
@@ -138,9 +145,11 @@ export const addShine = (
  * Отражения окружения на меше ярче, чем в остальной сцене, но так же гаснут к ночи.
  * Материалу нужна своя ссылка на карту: общей яркостью сцены её не усилить.
  */
-export const reflectScene = (mesh: Object3D, material: MeshStandardMaterial): void => {
-  mesh.onBeforeRender = (_renderer, scene) => {
+export const reflectScene = (mesh: Object3D): void => {
+  mesh.onBeforeRender = (_renderer, scene, _camera, _geometry, drawn) => {
     const { environment, environmentIntensity } = scene as Scene;
+    // У полупрозрачного героя материал свой, поэтому берём тот, которым рисуют сейчас.
+    const material = drawn as MeshStandardMaterial;
     material.envMap = environment;
     material.envMapIntensity = environmentIntensity * REFLECTION_BOOST;
   };

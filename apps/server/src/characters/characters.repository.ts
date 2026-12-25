@@ -13,6 +13,7 @@ import {
   isItemId,
   isQuestId,
   isZoneId,
+  putOn,
   type CharacterSummary,
   type ClassId,
   type CreateCharacterRequest,
@@ -132,7 +133,7 @@ export class CharactersRepository {
     // Предмет или место могли убрать из игры.
     for (const { slot, itemId, refine } of equipmentRows)
       if (isEquipItemId(itemId) && getItem(itemId).equip?.slot === slot)
-        equipment[slot] = { itemId, refine };
+        putOn(equipment, { itemId, refine });
 
     const quests: QuestLog = {};
     const questRows = await this.db

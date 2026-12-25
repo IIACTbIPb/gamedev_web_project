@@ -22,3 +22,10 @@ export const patchMaterial = (material: Material, name: string, patch: Patch): v
   material.customProgramCacheKey = () => [...all.keys()].join();
   material.needsUpdate = true;
 };
+
+/** Копия материала вместе с дополнениями: обычная `clone` их теряет. */
+export const clonePatched = (source: Material): Material => {
+  const copy = source.clone();
+  for (const [name, patch] of patches.get(source) ?? []) patchMaterial(copy, name, patch);
+  return copy;
+};

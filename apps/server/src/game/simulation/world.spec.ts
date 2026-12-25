@@ -799,6 +799,73 @@ describe('World', () => {
       expect(state.inventory[0]).toEqual(armor);
     });
 
+    describe('оружие', () => {
+      const sword = { itemId: 'crimsonSword10' as const, quantity: 1 };
+
+      it('подходит любому классу, но не раньше уровня', () => {
+        const game = createGame();
+        const inventory = [sword];
+        game.enter('warrior', 'Warrior', at(0), { level: 10, inventory });
+        game.enter('stranger', 'Rogue', at(3), { level: 10, inventory });
+        game.enter('young', 'Warrior', at(6), { level: 9, inventory });
+        for (const id of ['warrior', 'stranger', 'young'])
+          game.world.equip(id, 0, game.now());
+
+        const weapon = { itemId: 'crimsonSword10', refine: 0 };
+        for (const id of ['warrior', 'stranger'])
+          expect(game.world.getState(id)!.equipment).toEqual({ weapon });
+        expect(game.world.getState('young')!.equipment).toEqual({});
+      });
+
+      it('занимает своё место: доспех остаётся надетым', () => {
+        const game = createGame();
+        game.enter('w', 'Warrior', at(0), {
+          level: 10,
+          inventory: [armor, { ...sword, refine: 3 }],
+        });
+        game.world.equip('w', 0, game.now());
+        game.world.equip('w', 1, game.now());
+        expect(game.world.getState('w')!.equipment).toEqual({
+          armor: { itemId: 'warriorArmor10', refine: 0 },
+          weapon: { itemId: 'crimsonSword10', refine: 3 },
+        });
+
+        game.world.unequip('w', 'weapon', game.now());
+        const state = game.world.getState('w')!;
+        expect(state.equipment.weapon).toBeUndefined();
+        expect(state.inventory[0]).toEqual({ ...sword, refine: 3 });
+      });
+
+      it('увеличивает урон, а заточенное — ещё сильнее', () => {
+        const hit = (equipment: PlayerState['equipment']) => {
+          const game = createGame();
+          game.enter('w', 'Warrior', at(0), { level: 10, equipment });
+          game.enter('s', 'Swordsman', at(2));
+          game.cast('w', 'primary');
+          game.advance(1000);
+          return -game.outbox.of('s', 'healthChanged')[0].delta;
+        };
+        const bare = hit({});
+        const plain = hit({ weapon: { itemId: 'crimsonSword10', refine: 0 } });
+        const best = hit({
+          weapon: { itemId: 'crimsonSword10', refine: MAX_REFINE },
+        });
+        expect(plain / bare).toBeCloseTo(1.3, 1);
+        expect(best / bare).toBeCloseTo(1.57, 1);
+      });
+
+      it('продаётся у кузнеца', () => {
+        const game = createGame();
+        const [x, z] = getNpc('blacksmith').at;
+        const gold = getBuyPrice('crimsonSword10');
+        game.enter('buyer', 'Warrior', { x, y: 0, z }, { gold });
+        game.world.buy('buyer', 'blacksmith', 'crimsonSword10', 1, game.now());
+        const state = game.world.getState('buyer')!;
+        expect(state.gold).toBe(0);
+        expect(state.inventory[0]).toEqual(sword);
+      });
+    });
+
     it('продаётся у скупщика и выпадает с главаря бандитов', () => {
       const game = createGame({
         village: { spawners: [{ ...BANDIT, creatureId: 'BanditChief' }] },
