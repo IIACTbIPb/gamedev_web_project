@@ -7,6 +7,8 @@ export interface WeaponView {
   glow: string;
   /** Цвета искр предельной заточки. */
   sparks: readonly string[];
+  /** Цвет следа, который клинок оставляет при взмахе. */
+  trail: string;
 }
 
 export const WEAPON_VIEWS: Record<ItemIdInSlot<'weapon'>, WeaponView> = {
@@ -14,5 +16,6 @@ export const WEAPON_VIEWS: Record<ItemIdInSlot<'weapon'>, WeaponView> = {
     url: '/weapons/crimson-sword.glb',
     glow: '#ff4a22',
     sparks: ['#ffb347', '#ff6a2a', '#ffe2a8'],
+    trail: '#6fdcee',
   },
 };

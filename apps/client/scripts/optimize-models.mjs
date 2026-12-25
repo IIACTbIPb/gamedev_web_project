@@ -20,13 +20,11 @@ import {
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { replaceHead } from './head.mjs';
+import { ATTACK_STEPS, PACE } from './attack.mjs';
 import { addSharedParts, fitArmor } from './outfit.mjs';
 import { straightenHead } from './posture.mjs';
 import { prepareCharacter } from './prepare-character.mjs';
 import { addWeaponSocket, forgeWeapon } from './weapon.mjs';
-
-/** В стойке с оружием запястье поднимает клинок вверх и наружу. */
-const WARRIOR_GUARD = { raise: -3, turn: 41 };
 
 /** Границы клипов — секунды исходника: из длинных движений оставлен сам удар. */
 const WARRIOR = {
@@ -65,15 +63,6 @@ const WARRIOR = {
     shift: [0, 0.03, 0.04],
     raise: -25,
     turn: 24,
-    poses: {
-      IdleArmed: [[0, WARRIOR_GUARD]],
-      Slash: [
-        [0, WARRIOR_GUARD],
-        [0.2, {}],
-        [0.6, {}],
-        [1, WARRIOR_GUARD],
-      ],
-    },
   },
   // Кулаки всегда сжаты, как на арте.
   rigid: /_(Hand|Thumb|Index|Mid|Ring|Pinky)/,
@@ -113,8 +102,13 @@ const WARRIOR = {
       arms: { pitch: [20, 125], out: [28, 45], bend: [70, 40], lowerOut: [10, 40] },
       lead: 1,
     },
-    // Удар мечом, построен кодом. Длительность — castTime навыка.
-    Slash: { build: 'slash', duration: 0.5 },
+    // Базовая атака мечом, построена кодом по видео Metin2: по клипу на взмах.
+    ...Object.fromEntries(
+      ATTACK_STEPS.map(({ from, to }, i) => [
+        `Attack${i + 1}`,
+        { build: 'attack', from, to, duration: (to - from) * PACE },
+      ]),
+    ),
     Hit: { source: 'hit_to_body_01.001', from: 0.1, to: 0.92, root: 'lock' },
     Death: { source: 'fall.001', from: 0.95, to: 2.5, root: 'keep' },
   },

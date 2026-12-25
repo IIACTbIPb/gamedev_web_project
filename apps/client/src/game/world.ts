@@ -48,6 +48,8 @@ export const Action = trait(() => ({
   until: 0,
   /** Навык не даёт двигаться и начать другой; реакция на удар — даёт. */
   isLocking: false,
+  /** За клинком тянется след. */
+  hasTrail: false,
 }));
 /** Эффект, который должен сыграть в момент контакта, а не нажатия. */
 export const PendingEffect = trait(() => ({

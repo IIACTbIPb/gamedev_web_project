@@ -20,7 +20,7 @@ import { Identity, IsLocal } from '@/game/world';
 import { useGameStore } from '@/state';
 import styles from './Inventory.module.css';
 
-/** Без этого пробел после клика пил бы зелье вместо прыжка. */
+/** Без этого пробел после клика пил бы зелье вместо атаки. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 /** Почему предмет нельзя надеть; null — можно или это не снаряжение. */

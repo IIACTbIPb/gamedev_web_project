@@ -83,77 +83,71 @@ export const forgeWeapon =
     scene.addChild(document.createNode('WeaponMesh').setMesh(mesh));
   };
 
-/** Добавляет в клип дорожку, которая ведёт кость через повороты `keys`: [доля клипа, поворот]. */
-const rotateThrough = (document, clip, bone, keys) => {
-  const root = document.getRoot();
-  const animation = root.listAnimations().find((candidate) => candidate.getName() === clip);
-  if (!animation) throw new Error(`Нет клипа «${clip}» для поворота кисти`);
-  const input = animation.listSamplers()[0].getInput();
-  const [buffer] = root.listBuffers();
-  const duration = input.getScalar(input.getCount() - 1);
-  const values = Array.from({ length: input.getCount() }, (_, i) => {
-    const at = input.getScalar(i) / duration;
-    const next = keys.findIndex(([moment]) => moment > at);
-    if (next <= 0) return keys.at(next).at(1).toArray();
-    const [[start, from], [end, to]] = [keys[next - 1], keys[next]];
-    const t = (at - start) / (end - start);
-    return from
-      .clone()
-      .slerp(to, t * t * (3 - 2 * t))
-      .toArray();
-  }).flat();
-  const output = document
-    .createAccessor()
-    .setType('VEC4')
-    .setArray(new Float32Array(values))
-    .setBuffer(buffer);
-  const sampler = document.createAnimationSampler().setInput(input).setOutput(output);
-  const channel = document
-    .createAnimationChannel()
-    .setTargetNode(bone)
-    .setTargetPath('rotation')
-    .setSampler(sampler);
-  animation.addSampler(sampler).addChannel(channel);
+/**
+ * Как правый кулак держит рукоять. Вызывать, пока скелет стоит в исходной позе: рука опущена,
+ * ладонь к бедру, рукоять лежит в кулаке спереди назад, клинок выходит со стороны большого
+ * пальца, лезвие смотрит туда же, куда костяшки.
+ *
+ * @param hand    кость кисти
+ * @param fist    куда развёрнут сам кулак: больше нуля — от тела, градусы. Смотреть по сетке:
+ *   рукоять выходит между большим и указательным пальцами
+ * @param forward куда смотрит герой в нынешних осях
+ */
+export const createGrip = (document, { hand = 'R_Hand', fist = 0 } = {}, forward) => {
+  const { root, vertices, weightOf, jointAt } = readBody(document);
+  const prefix = hand.slice(0, 2);
+  const fingers = new RegExp(`^${prefix}(Hand|Thumb|Index|Mid|Ring|Pinky)`);
+  const held = vertices.filter((vertex) => weightOf(vertex, fingers) > 0.6);
+  const center = average(held.map(({ position }) => position.clone()));
+  const bone = root.listNodes().find((node) => node.getName() === hand);
+
+  // Куда уходит рука: по ней и по взгляду героя строится всё остальное.
+  const arm = center
+    .clone()
+    .sub(jointAt(`${prefix}Forearm`))
+    .normalize();
+  const blade = forward
+    .clone()
+    .addScaledVector(arm, -forward.dot(arm))
+    .normalize()
+    .applyAxisAngle(arm, fist * DEGREES);
+  const palm = blade.clone().cross(arm).normalize();
+  const [forearm, rest] = [bone.getParentNode(), bone].map(worldRotation);
+  return {
+    bone,
+    center,
+    arm,
+    blade,
+    palm,
+    /**
+     * Поворот кости кисти, при котором запястье поднимает клинок на `raise` градусов и отводит
+     * его от тела на `turn`.
+     */
+    bendWrist({ raise = 0, turn = 0 }) {
+      const wrist = new Quaternion()
+        .setFromAxisAngle(arm, turn * DEGREES)
+        .multiply(new Quaternion().setFromAxisAngle(palm, -raise * DEGREES));
+      return forearm.clone().invert().multiply(wrist).multiply(rest).normalize().toArray();
+    },
+  };
 };
 
 /**
  * Отмечает место под оружие в правом кулаке. Вызывать для готового героя: он уже в метрах,
- * смотрит на +z и стоит в исходной позе. Рука опущена, ладонь к бедру: рукоять лежит в кулаке
- * спереди назад, клинок выходит со стороны большого пальца, лезвие смотрит туда же, куда
- * костяшки.
+ * смотрит на +z и стоит в исходной позе.
  *
  * Куда направлен клинок, решает поворот кисти, а не меча в ней: иначе рукоять проткнула бы
- * ладонь. Движения кисть не трогают, поэтому игра поворачивает её один раз, вместе с оружием;
- * исключения — в `poses`.
+ * ладонь. Обычные движения кисть не трогают, поэтому игра поворачивает её один раз, вместе с
+ * оружием; стойка и атака с оружием ведут её сами.
  *
- * @param hand   кость кисти
- * @param fist   куда развёрнут сам кулак: больше нуля — от тела, градусы. Смотреть по сетке:
- *   рукоять выходит между большим и указательным пальцами
- * @param shift  поправка места: к острию, к костяшкам и к ладони, метры
- * @param raise  на сколько градусов запястье поднимает клинок
- * @param turn   на сколько градусов запястье отводит его от тела
- * @param poses  свои `raise` и `turn` для отдельных движений: имя клипа → ключи
- *   [доля клипа, углы]; углы, которых в ключе нет, берутся общие
+ * @param grip   `hand` и `fist` — см. createGrip; `shift` — поправка места: к острию, к костяшкам
+ *   и к ладони, метры; `raise` и `turn` — как запястье согнуто в обычных движениях
  */
 export const addWeaponSocket =
-  ({ hand = 'R_Hand', fist = 0, shift = [0, 0, 0], raise = 0, turn = 0, poses = {} } = {}) =>
+  (grip = {}) =>
   (document) => {
-    const { root, vertices, weightOf, jointAt } = readBody(document);
-    const prefix = hand.slice(0, 2);
-    const fingers = new RegExp(`^${prefix}(Hand|Thumb|Index|Mid|Ring|Pinky)`);
-    const held = vertices.filter((vertex) => weightOf(vertex, fingers) > 0.6);
-    const center = average(held.map(({ position }) => position.clone()));
-
-    // Куда уходит рука: по ней и по взгляду героя строится всё остальное.
-    const arm = center
-      .clone()
-      .sub(jointAt(`${prefix}Forearm`))
-      .normalize();
-    const blade = FORWARD.clone()
-      .addScaledVector(arm, -FORWARD.dot(arm))
-      .normalize()
-      .applyAxisAngle(arm, fist * DEGREES);
-    const palm = blade.clone().cross(arm).normalize();
+    const { bone, center, arm, blade, palm, bendWrist } = createGrip(document, grip, FORWARD);
+    const { shift = [0, 0, 0] } = grip;
     const place = holdBasis(blade, arm);
     place.setPosition(
       center
@@ -161,24 +155,9 @@ export const addWeaponSocket =
         .addScaledVector(arm, shift[1])
         .addScaledVector(palm, shift[2]),
     );
-
-    const bone = root.listNodes().find((node) => node.getName() === hand);
     const local = worldMatrix(bone).invert().multiply(place);
     const [translation, rotation, scale] = [new Vector3(), new Quaternion(), new Vector3()];
     local.decompose(translation, rotation, scale);
-
-    const [forearm, rest] = [bone.getParentNode(), bone].map(worldRotation);
-    /** Поворот кости кисти, при котором запястье согнуто на эти углы. */
-    const bendWrist = (angles) => {
-      const wrist = new Quaternion()
-        .setFromAxisAngle(arm, angles.turn * DEGREES)
-        .multiply(new Quaternion().setFromAxisAngle(palm, -angles.raise * DEGREES));
-      return forearm.clone().invert().multiply(wrist).multiply(rest).normalize();
-    };
-    for (const [clip, keys] of Object.entries(poses)) {
-      const turns = keys.map(([moment, angles]) => [moment, bendWrist({ raise, turn, ...angles })]);
-      rotateThrough(document, clip, bone, turns);
-    }
     bone.addChild(
       document
         .createNode(SOCKET)
@@ -186,6 +165,6 @@ export const addWeaponSocket =
         .setRotation(rotation.toArray())
         // Оружие уже в метрах, а кости унаследовали масштаб героя.
         .setScale(scale.toArray())
-        .setExtras({ hand: bendWrist({ raise, turn }).toArray() }),
+        .setExtras({ hand: bendWrist(grip) }),
     );
   };

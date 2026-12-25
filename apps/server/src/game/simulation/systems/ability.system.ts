@@ -83,10 +83,10 @@ export class AbilitySystem implements System {
   /** Возвращает false, если навык сейчас применить нельзя. */
   cast(caster: Actor, request: CastRequest): boolean {
     const { now } = this.zone;
-    const ability = caster.getReadyAbility(request.slot, now);
+    const ability = caster.getReadyAbility(request.slot, now, request.step);
     if (!ability) return false;
 
-    caster.startAbility(request.slot, ability, now);
+    caster.startAbility(request.slot, ability, now, request.step);
     caster.yaw = request.yaw;
     if (ability.onCast) this.effects.apply(ability.onCast, caster, caster);
 
@@ -95,6 +95,7 @@ export class AbilitySystem implements System {
       actorId: caster.id,
       castId: request.castId,
       slot: request.slot,
+      step: request.step,
       position: caster.position,
       yaw: request.yaw,
       direction,

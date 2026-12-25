@@ -41,7 +41,7 @@ const createCamera = ({ origin, size }: MapPicture) => ({
   zoom: 1,
 });
 
-/** Клик не забирает фокус: иначе пробел нажимал бы кнопку вместо прыжка. */
+/** Клик не забирает фокус: иначе пробел нажимал бы кнопку вместо атаки. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 const drawPulse = (context: CanvasRenderingContext2D, x: number, y: number): void => {

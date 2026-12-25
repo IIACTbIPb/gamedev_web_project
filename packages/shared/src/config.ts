@@ -14,7 +14,7 @@ export const VIEW_RADIUS = 60;
 /** Капсула существа: начало координат — у ног. */
 export const ACTOR_CAPSULE = { radius: 0.5, halfHeight: 1, centerY: 1.5 } as const;
 
-/** Импульс прыжка/скилла даёт прибавку к скорости, которую сервер обязан допускать. */
+/** Рывок навыка даёт прибавку к скорости, которую сервер обязан допускать. */
 export const MAX_IMPULSE_SPEED = 6;
 
 export const PROJECTILE_GRAVITY = 10;

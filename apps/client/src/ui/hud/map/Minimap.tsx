@@ -35,7 +35,7 @@ export const Minimap = () => {
     <button
       className={styles.minimap}
       aria-label={`Открыть карту мира, клавиша ${key}`}
-      // Фокус остаётся у игры: иначе пробел открывал бы карту вместо прыжка.
+      // Фокус остаётся у игры: иначе пробел открывал бы карту вместо атаки.
       onMouseDown={(event) => event.preventDefault()}
       onClick={toggleMap}
     >

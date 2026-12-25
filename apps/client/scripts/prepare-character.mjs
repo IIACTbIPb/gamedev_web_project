@@ -1,20 +1,21 @@
 import { getBounds } from '@gltf-transform/core';
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { createAttack } from './attack.mjs';
 import { createGuard } from './guard.mjs';
 import { closeLoop, createPoseFixes, fitStep } from './pose-fixes.mjs';
 import { createLeveling } from './posture.mjs';
 import { createRunCycle } from './run-cycle.mjs';
 import { moveJoints } from './skeleton.mjs';
-import { createSlash } from './slash.mjs';
 import { readBody } from './skinned-body.mjs';
 import { getStance } from './stance.mjs';
+import { createGrip } from './weapon.mjs';
 
 const FRAME_RATE = 30;
 /** Движения, построенные кодом. Чем движение быстрее, тем больше ключей ему нужно. */
 const BUILT = {
   run: { create: createRunCycle, frameRate: 60 },
-  slash: { create: createSlash, frameRate: 60 },
-  guard: { create: createGuard, frameRate: 20 },
+  attack: { create: createAttack, frameRate: 60, movesHand: true },
+  guard: { create: createGuard, frameRate: 20, movesHand: true },
 };
 const DEGREES = Math.PI / 180;
 
@@ -90,8 +91,9 @@ const bakeCycle = (addTrack, times, bones, hipsNode, pose) => {
  * @param stance развороты исходной позы, если снятые с модели неточны, см. stance.mjs
  * @param rigid  кости, которые во всех клипах остаются в исходной позе. Генератор часто
  *   неверно переносит поворот кистей, и предплечье у запястья скручивается в «фантик».
+ * @param grip   как кулак держит оружие, см. createGrip в weapon.mjs
  * @param clips  имя в игре → { source, from, to, root, yaw, rigid, arms, cycles, spreadLegs }
- *   или { build, duration, … } — движение из кода (run-cycle.mjs, slash.mjs, guard.mjs)
+ *   или { build, duration, … } — движение из кода (run-cycle.mjs, attack.mjs, guard.mjs)
  *   вместо клипа из исходника.
  *   `root` — что делать с перемещением: `keep` — оставить, `loop` — убрать снос вперёд,
  *   сохранив покачивание, и замкнуть цикл, `lock` — держать таз над точкой опоры, `pin` — и по высоте тоже.
@@ -103,7 +105,7 @@ const bakeCycle = (addTrack, times, bones, hipsNode, pose) => {
  *   `level` — выровнять кости, которые движение перекосило, см. posture.mjs.
  */
 export const prepareCharacter =
-  ({ height, yaw, hips, joints = {}, stance: knownStance, rigid, clips }) =>
+  ({ height, yaw, hips, joints = {}, stance: knownStance, rigid, grip: gripSettings, clips }) =>
   (document) => {
     const root = document.getRoot();
     const scene = root.listScenes()[0];
@@ -115,7 +117,9 @@ export const prepareCharacter =
     const bounds = getBounds(scene);
     const size = height / (bounds.max[1] - bounds.min[1]);
     moveJoints(root.listSkins()[0], joints);
-    const stance = getStance(readBody(document), knownStance);
+    const body = readBody(document);
+    const stance = getStance(body, knownStance);
+    const grip = createGrip(document, gripSettings, new Vector3(1, 0, 0));
     const restHips = new Vector3().setFromMatrixPosition(
       new Matrix4().fromArray(hipsNode.getWorldMatrix()),
     );
@@ -137,14 +141,14 @@ export const prepareCharacter =
       resetPose();
       if (clip.build) {
         const { duration } = clip;
-        const { create, frameRate } = BUILT[clip.build];
+        const { create, frameRate, movesHand } = BUILT[clip.build];
         const frames = Math.round(duration * frameRate);
         const times = Array.from({ length: frames + 1 }, (_, i) => (duration * i) / frames);
         const bones = root
           .listSkins()[0]
           .listJoints()
-          .filter((node) => !rigid?.test(node.getName()));
-        const pose = create(nodes, fixes, { ...clip, size, stance });
+          .filter((node) => !rigid?.test(node.getName()) || (movesHand && node === grip.bone));
+        const pose = create(nodes, fixes, { ...clip, size, stance, grip, body });
         bakeCycle(startClip(document, name, times), times, bones, hipsNode, pose);
         continue;
       }

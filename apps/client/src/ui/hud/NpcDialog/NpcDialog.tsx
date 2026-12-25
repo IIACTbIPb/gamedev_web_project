@@ -17,7 +17,7 @@ import { useGameStore } from '@/state';
 import { Refinery } from './Refinery';
 import styles from './NpcDialog.module.css';
 
-/** Клик не забирает фокус: иначе пробел нажимал бы кнопку вместо прыжка. */
+/** Клик не забирает фокус: иначе пробел нажимал бы кнопку вместо атаки. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 const describeReward = (id: QuestId): string => {

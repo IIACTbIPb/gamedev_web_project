@@ -48,6 +48,7 @@ const reactToHit = (entity: Entity): void => {
     startedAt: now,
     until: now + HIT_REACTION,
     isLocking: false,
+    hasTrail: false,
   });
 };
 
@@ -135,7 +136,13 @@ export const registerServerEvents = (
     const entity = getActor(id);
     if (!entity) return;
     entity.set(Health, { hp });
-    entity.set(Action, { animation: undefined, startedAt: 0, until: 0, isLocking: false });
+    entity.set(Action, {
+      animation: undefined,
+      startedAt: 0,
+      until: 0,
+      isLocking: false,
+      hasTrail: false,
+    });
     if (entity.has(IsLocal)) {
       moveLocalPlayerTo(position);
       store().hideDeath();

@@ -4,6 +4,7 @@ import {
   INVENTORY_SIZE,
   ITEMS,
   NPC_IDS,
+  SWORD_ATTACK,
   QUEST_IDS,
   type CastRequest,
   type ClientToServerEvents,
@@ -39,6 +40,11 @@ export const moveSchema: z.ZodType<MoveRequest> = z.object({
 export const castSchema: z.ZodType<CastRequest> = z.object({
   castId: z.int().nonnegative(),
   slot: z.enum(ABILITY_SLOTS),
+  step: z
+    .int()
+    .nonnegative()
+    .max(SWORD_ATTACK.length - 1)
+    .optional(),
   yaw: z.number(),
   direction: vec3,
   viewTime: z.number(),

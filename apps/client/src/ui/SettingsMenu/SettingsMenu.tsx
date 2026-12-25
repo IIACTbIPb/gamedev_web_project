@@ -72,7 +72,7 @@ export const SettingsMenu = () => {
     backward: 'Назад',
     left: 'Влево',
     right: 'Вправо',
-    jump: 'Прыжок',
+    attack: 'Атака',
     skill1: 'Навык 1',
     skill2: 'Навык 2',
     quickItem: 'Выпить зелье',

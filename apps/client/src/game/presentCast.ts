@@ -1,12 +1,12 @@
 import {
-  getAbility,
   getMuzzlePosition,
   getProjectileId,
+  resolveAbility,
   type AbilityCastEvent,
 } from '@game/shared';
 import type { Entity } from 'koota';
 import { Vector3 } from 'three';
-import { getActorView } from '@/content/registry';
+import { getAbilityView } from '@/content/registry';
 import { audio } from '@/engine/audio/AudioEngine';
 import { gameNow } from './time';
 import {
@@ -28,14 +28,13 @@ type CastPresentation = Omit<AbilityCastEvent, 'actorId'>;
  */
 export const presentCast = (
   entity: Entity,
-  { castId, slot, position, yaw, direction }: CastPresentation,
+  { castId, slot, step, position, yaw, direction }: CastPresentation,
 ): void => {
   const { id, archetypeId } = entity.get(Identity)!;
-  const ability = getAbility(archetypeId, slot);
-  const bare = getActorView(archetypeId).abilities[slot];
-  if (!ability || !bare) return;
-  const isArmed = entity.get(Outfit)!.equipment.weapon !== undefined;
-  const view = isArmed ? { ...bare, ...bare.armed } : bare;
+  const { equipment } = entity.get(Outfit)!;
+  const ability = resolveAbility(archetypeId, slot, equipment, step);
+  const view = getAbilityView(archetypeId, slot, equipment.weapon !== undefined, step);
+  if (!ability || !view) return;
 
   const now = gameNow();
   entity.get(Motion)!.yaw = yaw;
@@ -45,6 +44,7 @@ export const presentCast = (
       startedAt: now,
       until: now + ability.castTime,
       isLocking: true,
+      hasTrail: view.hasTrail ?? false,
     });
   }
   audio.play(view.sounds, entity.get(Position)!);

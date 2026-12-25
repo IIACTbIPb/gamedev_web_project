@@ -8,12 +8,14 @@ import {
   type Vec3,
 } from '@game/shared';
 import type { RapierRigidBody } from '@react-three/rapier';
+import type { Entity } from 'koota';
 import { Vector3, type PerspectiveCamera } from 'three';
 import { audio } from '@/engine/audio/AudioEngine';
 import { getActorView } from '@/content/registry';
 import { useGameStore, useSettingsStore } from '@/state';
 import { dampFactor, lerpAngle } from '@/engine/math';
 import { castLocalAbility } from '../castLocalAbility';
+import { advanceCombo, getComboStep } from '../combo';
 import type { FrameContext, System } from '../context';
 import { getCurrentMap } from '../levelMap';
 import {
@@ -30,8 +32,6 @@ import {
   isBusy,
 } from '../world';
 
-const JUMP_IMPULSE = 8;
-const FORWARD_JUMP_IMPULSE = 10;
 const TURN_SPEED = 15;
 const AIM_TURN_SPEED = 20;
 /** Насколько быстро можно поменять направление в воздухе. */
@@ -39,7 +39,7 @@ const AIR_CONTROL = 3;
 /** Опора не дальше этого от ступней: на склоне капсула касается земли боком. */
 const GROUND_REACH = 0.4;
 const RAY_START = 0.6;
-/** После прыжка столько секунд опору не ищем: ступни ещё рядом с землёй. */
+/** После взлёта столько секунд опору не ищем: ступни ещё рядом с землёй. */
 const TAKEOFF_TIME = 0.25;
 /** Насколько впереди проверяем воду и обрывы, метры: чуть больше радиуса капсулы. */
 const LOOK_AHEAD = 0.7;
@@ -56,6 +56,10 @@ const moveDirection = new Vector3();
 const aimDirection = new Vector3();
 
 let airborneUntil = 0;
+/** Атаку нажали, пока герой ещё занят прошлым взмахом: ударим сразу после него. */
+let isAttackQueued = false;
+/** Продвижение вперёд во время удара. */
+let lunge = { yaw: 0, speed: 0, until: 0 };
 
 const findGround = (
   { rapier, world: physicsWorld }: FrameContext['physics'],
@@ -138,7 +142,21 @@ const isReady = (archetypeId: ArchetypeId, slot: AbilitySlot, now: number): bool
   getAbility(archetypeId, slot) !== undefined &&
   (useGameStore.getState().cooldowns[slot]?.endsAt ?? 0) <= now;
 
-/** Управление своим персонажем: навыки, движение, прыжок. */
+/** Удар в ближнем бою: с оружием — очередной взмах связки, без него — удар класса. */
+const strike = (entity: Entity, yaw: number, now: number): void => {
+  const isArmed = entity.get(Outfit)!.equipment.weapon !== undefined;
+  const step = isArmed ? getComboStep(now) : undefined;
+  const ability = castLocalAbility('primary', yaw, yawToForward(yaw), step);
+  if (!ability) return;
+  if (step !== undefined) advanceCombo(step, now, ability.castTime);
+  lunge = {
+    yaw,
+    speed: (ability.travel ?? 0) / ability.castTime,
+    until: now + ability.castTime,
+  };
+};
+
+/** Управление своим персонажем: навыки, атака, движение. */
 export const localPlayerSystem: System = ({ delta, now, camera, input, physics }) => {
   const isPrimaryPressed = input.consumePrimaryPress();
   const entity = getLocalPlayer();
@@ -152,11 +170,16 @@ export const localPlayerSystem: System = ({ delta, now, camera, input, physics }
 
   const velocity = body.linvel();
   if (entity.get(Health)!.hp <= 0) {
+    isAttackQueued = false;
     motion.aiming = false;
     useGameStore.getState().setAiming(false);
     body.setLinvel({ x: 0, y: velocity.y, z: 0 }, true);
     return;
   }
+
+  const direction = readMoveDirection(camera, (action) => input.isDown(action));
+  const isMoving = direction.lengthSq() > 0;
+  const moveYaw = Math.atan2(direction.x, direction.z);
 
   // --- Навыки ---
   const primary = getAbility(archetypeId, 'primary')!;
@@ -170,17 +193,19 @@ export const localPlayerSystem: System = ({ delta, now, camera, input, physics }
       y: direction.y,
       z: direction.z,
     });
-  } else if (
-    isPrimaryPressed &&
-    !isMenuOpen &&
-    !isBusy(entity, now) &&
-    isReady(archetypeId, 'primary', now)
-  ) {
-    if (primary.delivery.type === 'projectile') {
+  } else if (primary.delivery.type === 'projectile') {
+    const canAim = !isBusy(entity, now) && isReady(archetypeId, 'primary', now);
+    if (isPrimaryPressed && !isMenuOpen && canAim) {
       motion.aiming = true;
       audio.play(getActorView(archetypeId).abilities.primary?.aim?.sounds, position);
-    } else {
-      castLocalAbility('primary', motion.yaw, yawToForward(motion.yaw));
+    }
+  } else {
+    if ((isPrimaryPressed && !isMenuOpen) || input.wasPressed('attack')) isAttackQueued = true;
+    const wantsAttack = isAttackQueued || input.isDown('attack');
+    if (wantsAttack && !isBusy(entity, now) && isReady(archetypeId, 'primary', now)) {
+      isAttackQueued = false;
+      // Бьём туда, куда указывают клавиши движения, а без них — куда смотрим.
+      strike(entity, isMoving ? moveYaw : motion.yaw, now);
     }
   }
   if (!motion.aiming && !isBusy(entity, now)) {
@@ -195,51 +220,41 @@ export const localPlayerSystem: System = ({ delta, now, camera, input, physics }
   // --- Движение ---
   const isGrounded = now >= airborneUntil && findGround(physics, body) !== null;
   const isLocked = motion.aiming || isBusy(entity, now);
-  const direction = readMoveDirection(camera, (action) => input.isDown(action));
-  const isMoving = direction.lengthSq() > 0;
 
   if (motion.aiming) {
     const aimYaw = Math.atan2(cameraForward.x, cameraForward.z);
     motion.yaw = lerpAngle(motion.yaw, aimYaw, dampFactor(AIM_TURN_SPEED, delta));
   } else if (isMoving && !isLocked) {
-    const moveYaw = Math.atan2(direction.x, direction.z);
     motion.yaw = lerpAngle(motion.yaw, moveYaw, dampFactor(TURN_SPEED, delta));
   }
 
-  const speed = isLocked
-    ? 0
-    : getStats(
-        archetypeId,
-        entity.get(Level)!.value,
-        getActiveStatuses(entity, now),
-        entity.get(Outfit)!.equipment,
-      ).moveSpeed;
+  if (now < lunge.until) {
+    const forward = yawToForward(lunge.yaw);
+    direction.set(forward.x * lunge.speed, 0, forward.z * lunge.speed);
+  } else if (isLocked) {
+    direction.setScalar(0);
+  } else {
+    const { moveSpeed } = getStats(
+      archetypeId,
+      entity.get(Level)!.value,
+      getActiveStatuses(entity, now),
+      entity.get(Outfit)!.equipment,
+    );
+    direction.multiplyScalar(moveSpeed);
+  }
   const control = isGrounded ? 1 : dampFactor(AIR_CONTROL, delta);
   // Скорость читаем заново: импульс навыка уже мог её изменить.
   const current = body.linvel();
   const { x, y, z } = body.translation();
   const map = getCurrentMap();
   const next = keepOnLand(map, x, z, {
-    x: current.x + (direction.x * speed - current.x) * control,
-    z: current.z + (direction.z * speed - current.z) * control,
+    x: current.x + (direction.x - current.x) * control,
+    z: current.z + (direction.z - current.z) * control,
   });
   body.setLinvel(
     { ...next, y: isGrounded ? followSlope(map, { x, y, z }, next, current.y) : current.y },
     true,
   );
-
-  if (input.isDown('jump') && isGrounded && !isLocked) {
-    const forward = yawToForward(motion.yaw);
-    body.applyImpulse(
-      {
-        x: forward.x * FORWARD_JUMP_IMPULSE,
-        y: JUMP_IMPULSE,
-        z: forward.z * FORWARD_JUMP_IMPULSE,
-      },
-      true,
-    );
-    airborneUntil = now + TAKEOFF_TIME;
-  }
 
   const groundLocomotion = isMoving && !isLocked ? 'run' : 'idle';
   motion.locomotion = isGrounded ? groundLocomotion : 'airborne';

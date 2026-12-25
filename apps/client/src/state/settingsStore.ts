@@ -6,7 +6,7 @@ export type KeyMap = {
   backward: string[];
   left: string[];
   right: string[];
-  jump: string[];
+  attack: string[];
   skill1: string[];
   skill2: string[];
   quickItem: string[];
@@ -20,7 +20,7 @@ const defaultKeybinds: KeyMap = {
   backward: ['ArrowDown', 'KeyS'],
   left: ['ArrowLeft', 'KeyA'],
   right: ['ArrowRight', 'KeyD'],
-  jump: ['Space'],
+  attack: ['Space'],
   skill1: ['KeyE'],
   skill2: ['KeyR'],
   quickItem: ['KeyQ'],
@@ -80,9 +80,15 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'game-settings', // Ключ в localStorage браузера
-      version: 1,
-      // До появления деревни ночь стояла по умолчанию — начинаем с дня.
-      migrate: (persisted) => ({ ...(persisted as SettingsState), isNight: false }),
+      version: 2,
+      migrate: (persisted, version) => {
+        const saved = persisted as SettingsState;
+        // До появления деревни ночь стояла по умолчанию — начинаем с дня.
+        if (version < 1) saved.isNight = false;
+        // Прыжка больше нет, его клавиша досталась атаке.
+        if (saved.keybinds) delete (saved.keybinds as { jump?: string[] }).jump;
+        return saved;
+      },
       partialize: (state) => ({
         isNight: state.isNight,
         hasShadows: state.hasShadows,

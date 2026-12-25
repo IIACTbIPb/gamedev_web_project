@@ -1,6 +1,6 @@
 import {
-  getAbility,
   getProjectileId,
+  resolveAbility,
   type AbilityDefinition,
   type AbilitySlot,
   type Effect,
@@ -8,11 +8,12 @@ import {
 } from '@game/shared';
 import type { Entity } from 'koota';
 import { useGameStore } from '@/state';
+import { resetCombo } from './combo';
 import { serverClock } from './network/serverClock';
 import { session } from './network/session';
 import { presentCast } from './presentCast';
 import { gameNow } from './time';
-import { Body, Identity, Projectile, Statuses, getLocalPlayer, world } from './world';
+import { Body, Identity, Outfit, Projectile, Statuses, getLocalPlayer, world } from './world';
 
 let nextCastId = 0;
 
@@ -31,17 +32,29 @@ const predictStatuses = (entity: Entity, effects: readonly Effect[]): void => {
   entity.set(Statuses, statuses);
 };
 
-/** Применяет навык локального игрока: показываем сразу, решает сервер. */
-export const castLocalAbility = (slot: AbilitySlot, yaw: number, direction: Vec3): void => {
+/**
+ * Применяет навык локального игрока: показываем сразу, решает сервер. Возвращает навык, если
+ * он начат.
+ *
+ * @param step номер взмаха, если навык — связка
+ */
+export const castLocalAbility = (
+  slot: AbilitySlot,
+  yaw: number,
+  direction: Vec3,
+  step?: number,
+): AbilityDefinition | undefined => {
   const entity = getLocalPlayer();
   const { archetypeId, id } = entity?.get(Identity) ?? {};
-  const ability = archetypeId && getAbility(archetypeId, slot);
-  if (!entity || !ability || !id) return;
+  if (!entity || !archetypeId || !id) return undefined;
+  const ability = resolveAbility(archetypeId, slot, entity.get(Outfit)!.equipment, step);
+  if (!ability) return undefined;
 
   const castId = nextCastId++;
   const { x, y, z } = entity.get(Body)!.translation();
-  presentCast(entity, { castId, slot, yaw, direction, position: { x, y, z } });
+  // Перезарядка — раньше показа: она не должна кончаться позже самого взмаха.
   useGameStore.getState().startCooldown(slot, gameNow(), ability.cooldown);
+  presentCast(entity, { castId, slot, step, yaw, direction, position: { x, y, z } });
 
   const statusesBefore = entity.get(Statuses)!;
   predictStatuses(entity, getSelfEffects(ability));
@@ -50,10 +63,11 @@ export const castLocalAbility = (slot: AbilitySlot, yaw: number, direction: Vec3
   }
 
   const viewTime = serverClock.renderTime();
-  void session.cast({ castId, slot, yaw, direction, viewTime }).then((accepted) => {
+  void session.cast({ castId, slot, step, yaw, direction, viewTime }).then((accepted) => {
     if (accepted) return;
     // Сервер отказал — откатываем то, что предсказали.
     useGameStore.getState().clearCooldown(slot);
+    if (step !== undefined) resetCombo();
     if (entity.isAlive()) entity.set(Statuses, statusesBefore);
     const projectileId = getProjectileId(id, castId);
     world
@@ -61,4 +75,5 @@ export const castLocalAbility = (slot: AbilitySlot, yaw: number, direction: Vec3
       .find((candidate) => candidate.get(Projectile)?.id === projectileId)
       ?.destroy();
   });
+  return ability;
 };

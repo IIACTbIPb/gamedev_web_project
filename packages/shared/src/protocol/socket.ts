@@ -70,6 +70,8 @@ export interface CastRequest {
   /** Номер применения, уникальный в пределах сессии игрока. */
   castId: number;
   slot: AbilitySlot;
+  /** Номер взмаха в связке, если навык состоит из нескольких. */
+  step?: number;
   yaw: number;
   /** Единичный вектор прицела. */
   direction: Vec3;
@@ -122,6 +124,7 @@ export interface AbilityCastEvent {
   actorId: string;
   castId: number;
   slot: AbilitySlot;
+  step?: number;
   position: Vec3;
   yaw: number;
   direction: Vec3;

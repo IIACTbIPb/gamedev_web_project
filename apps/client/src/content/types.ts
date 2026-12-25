@@ -14,6 +14,8 @@ export interface AbilityView<Animation extends string = string> {
   aim?: { animation: Animation; sounds?: readonly string[] };
   /** Разовый эффект в момент удара. */
   effect?: EffectDefinition;
+  /** Клинок оставляет в воздухе светящийся след. */
+  hasTrail?: boolean;
   /** Что меняется с оружием в руке; остальное берётся отсюда же. */
   armed?: Pick<AbilityView<Animation>, 'animation' | 'sounds' | 'effect'>;
 }

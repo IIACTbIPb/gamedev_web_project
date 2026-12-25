@@ -9,7 +9,9 @@ import {
   getNpc,
   isZoneId,
   xpToNextLevel,
+  SWORD_ATTACK,
   type AbilitySlot,
+  type CastRequest,
   type HeroId,
   type LevelDefinition,
   type NpcId,
@@ -146,9 +148,18 @@ const createGame = ({ village, camp, memory, luck = 0 }: GameOptions = {}) => {
     cast: (
       id: string,
       slot: AbilitySlot,
-      { direction = { x: 0, y: 0, z: 1 }, yaw = 0, viewTime = now } = {},
+      {
+        direction = { x: 0, y: 0, z: 1 },
+        yaw = 0,
+        viewTime = now,
+        step,
+      }: Partial<CastRequest> = {},
     ) =>
-      world.cast(id, { castId: ++castId, slot, yaw, direction, viewTime }, now),
+      world.cast(
+        id,
+        { castId: ++castId, slot, step, yaw, direction, viewTime },
+        now,
+      ),
   };
 };
 
@@ -841,7 +852,7 @@ describe('World', () => {
           const game = createGame();
           game.enter('w', 'Warrior', at(0), { level: 10, equipment });
           game.enter('s', 'Swordsman', at(2));
-          game.cast('w', 'primary');
+          game.cast('w', 'skill1');
           game.advance(1000);
           return -game.outbox.of('s', 'healthChanged')[0].delta;
         };
@@ -852,6 +863,68 @@ describe('World', () => {
         });
         expect(plain / bare).toBeCloseTo(1.3, 1);
         expect(best / bare).toBeCloseTo(1.57, 1);
+      });
+
+      describe('связка взмахов', () => {
+        const weapon = { itemId: 'crimsonSword10' as const, refine: 0 };
+        const duel = (classId: HeroId = 'Warrior') => {
+          const game = createGame();
+          const overrides = { level: 10, equipment: { weapon } };
+          game.enter('w', classId, at(0), overrides);
+          const target = game.enter('s', 'Swordsman', at(2.5), { level: 30 });
+          const hits = () => game.outbox.of('s', 'healthChanged').length;
+          return { game, target, hits };
+        };
+        const swing = (game: ReturnType<typeof createGame>, step: number) => {
+          const isAccepted = game.cast('w', 'primary', { step });
+          game.advance(SWORD_ATTACK[step].castTime * 1000);
+          return isAccepted;
+        };
+
+        it('проходит целиком и повторяется, каждый взмах ранит один раз', () => {
+          const { game, hits } = duel();
+          for (const round of [1, 2])
+            SWORD_ATTACK.forEach((_, step) => {
+              expect(swing(game, step)).toBe(true);
+              expect(hits()).toBe((round - 1) * SWORD_ATTACK.length + step + 1);
+            });
+        });
+
+        it('одинакова у всех классов, а соседи видят номер взмаха', () => {
+          const { game } = duel('Rogue');
+          SWORD_ATTACK.forEach((_, step) =>
+            expect(swing(game, step)).toBe(true),
+          );
+          expect(
+            game.outbox.of('s', 'abilityCast').map(({ step }) => step),
+          ).toEqual([0, 1, 2, 3]);
+        });
+
+        it('не даёт перескочить к сильному взмаху или бить раньше времени', () => {
+          const { game } = duel();
+          expect(game.cast('w', 'primary', { step: 3 })).toBe(false);
+          expect(game.cast('w', 'primary', { step: 0 })).toBe(true);
+          expect(game.cast('w', 'primary', { step: 1 })).toBe(false);
+          game.advance(SWORD_ATTACK[0].castTime * 1000);
+          expect(game.cast('w', 'primary', { step: 3 })).toBe(false);
+          expect(game.cast('w', 'primary', { step: 1 })).toBe(true);
+        });
+
+        it('после паузы начинается сначала', () => {
+          const { game } = duel();
+          swing(game, 0);
+          game.advance(1000);
+          expect(game.cast('w', 'primary', { step: 1 })).toBe(false);
+          expect(game.cast('w', 'primary', { step: 0 })).toBe(true);
+        });
+
+        it('без оружия остаётся удар класса', () => {
+          const game = createGame();
+          game.enter('w', 'Warrior');
+          expect(game.cast('w', 'primary')).toBe(true);
+          game.advance(1000);
+          expect(game.cast('w', 'primary', { step: 0 })).toBe(true);
+        });
       });
 
       it('продаётся у кузнеца', () => {

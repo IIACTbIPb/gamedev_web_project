@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { PerspectiveCamera } from 'three';
 import type { System } from './context';
 import { PlayerInput } from './PlayerInput';
+import { bladeTrailsSystem } from './systems/bladeTrails';
 import { cameraSystem } from './systems/camera';
 import { effectsSystem } from './systems/effects';
 import { footprintsSystem } from './systems/footprints';
@@ -25,6 +26,7 @@ const SYSTEMS: readonly System[] = [
   projectilesSystem,
   cameraSystem,
   effectsSystem,
+  bladeTrailsSystem,
   networkSyncSystem,
 ];
 

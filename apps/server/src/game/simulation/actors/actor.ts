@@ -1,7 +1,7 @@
 import {
-  getAbility,
   getStats,
   getStatus,
+  resolveAbility,
   type AbilityDefinition,
   type AbilitySlot,
   type ActiveStatus,
@@ -18,6 +18,8 @@ import { PositionHistory } from './position-history';
 
 /** Пакеты приходят неравномерно: прощаем кулдауну небольшое опережение. */
 const COOLDOWN_TOLERANCE_MS = 100;
+/** Следующий взмах связки ждём ещё столько после предыдущего: пакет мог задержаться. */
+const COMBO_GRACE_MS = 400;
 
 export interface StatusInstance {
   until: number;
@@ -59,6 +61,8 @@ export abstract class Actor {
   private _level: number;
   private _stats: Stats;
   private readonly readyAt = new Map<AbilitySlot, number>();
+  /** Какой взмах связки можно продолжить и до какого времени. */
+  private combo = { step: 0, until: 0 };
 
   protected constructor({
     id,
@@ -121,16 +125,34 @@ export abstract class Actor {
   }
 
   /** Навык из ячейки, если его можно применить прямо сейчас. */
-  getReadyAbility(slot: AbilitySlot, now: number): AbilityDefinition | null {
-    const ability = getAbility(this.archetypeId, slot);
+  getReadyAbility(
+    slot: AbilitySlot,
+    now: number,
+    step = 0,
+  ): AbilityDefinition | null {
+    const ability = resolveAbility(
+      this.archetypeId,
+      slot,
+      this.getEquipment(),
+      step,
+    );
     if (!ability || !this.isAlive) return null;
+    // Связку всегда можно начать сначала, а пропустить взмах — нет.
+    const { combo } = this;
+    if (step > 0 && (step !== combo.step || now > combo.until)) return null;
     const availableAt = Math.max(this.busyUntil, this.readyAt.get(slot) ?? 0);
     return now + COOLDOWN_TOLERANCE_MS < availableAt ? null : ability;
   }
 
-  startAbility(slot: AbilitySlot, ability: AbilityDefinition, now: number) {
+  startAbility(
+    slot: AbilitySlot,
+    ability: AbilityDefinition,
+    now: number,
+    step = 0,
+  ): void {
     this.readyAt.set(slot, now + ability.cooldown * 1000);
     this.busyUntil = now + ability.castTime * 1000;
+    this.combo = { step: step + 1, until: this.busyUntil + COMBO_GRACE_MS };
   }
 
   toActiveStatuses(now: number): ActiveStatus[] {

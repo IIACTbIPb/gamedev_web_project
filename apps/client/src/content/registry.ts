@@ -1,4 +1,4 @@
-import type { ArchetypeId, ClassId } from '@game/shared';
+import type { AbilitySlot, ArchetypeId, ClassId } from '@game/shared';
 import { rangerView } from './classes/ranger';
 import { rogueView } from './classes/rogue';
 import { swordsmanView } from './classes/swordsman';
@@ -15,7 +15,8 @@ import {
 } from './creatures/beasts';
 import { banditView } from './creatures/bandit';
 import { banditChiefView } from './creatures/banditChief';
-import type { ActorView, ClassInfo } from './types';
+import { SWORD_ATTACK_VIEWS } from './swordAttack';
+import type { AbilityView, ActorView, ClassInfo } from './types';
 
 type AnyActorView = Omit<ActorView, 'abilities'> & {
   abilities: Partial<ActorView['abilities']>;
@@ -45,3 +46,15 @@ export const CLASS_INFO: Record<ClassId, ClassInfo> = {
 };
 
 export const getActorView = (id: ArchetypeId): AnyActorView => ACTOR_VIEWS[id];
+
+/** Вид навыка с учётом того, что в руке; пара к `resolveAbility` из правил. */
+export const getAbilityView = (
+  id: ArchetypeId,
+  slot: AbilitySlot,
+  isArmed: boolean,
+  step = 0,
+): AbilityView | undefined => {
+  if (isArmed && slot === 'primary') return SWORD_ATTACK_VIEWS[step];
+  const view = getActorView(id).abilities[slot];
+  return view && isArmed ? { ...view, ...view.armed } : view;
+};

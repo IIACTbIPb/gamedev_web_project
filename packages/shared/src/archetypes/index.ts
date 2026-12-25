@@ -1,4 +1,5 @@
 import {
+  SWORD_ATTACK,
   computeStats,
   getStatusModifiers,
   type AbilityDefinition,
@@ -84,6 +85,18 @@ export const getCreature = (id: CreatureId): CreatureDefinition => CREATURES[id]
 
 export const getAbility = (id: ArchetypeId, slot: AbilitySlot): AbilityDefinition | undefined =>
   getArchetype(id).abilities[slot];
+
+/**
+ * Навык с учётом того, что в руке: с оружием вместо основной атаки класса — связка взмахов,
+ * общая для всех. `step` — номер взмаха.
+ */
+export const resolveAbility = (
+  id: ArchetypeId,
+  slot: AbilitySlot,
+  equipment: Equipment = {},
+  step = 0,
+): AbilityDefinition | undefined =>
+  slot === 'primary' && equipment.weapon ? SWORD_ATTACK[step] : getAbility(id, slot);
 
 /** Одна формула и для сервера, и для предсказания на клиенте. */
 export const getStats = (

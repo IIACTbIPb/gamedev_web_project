@@ -29,6 +29,8 @@ export interface AbilityDefinition {
   castTime: number;
   /** Секунды от нажатия до контакта — момент удара в анимации. */
   windup: number;
+  /** Сколько метров герой проходит вперёд за время каста. */
+  travel?: number;
   /** Импульс вверх в начале каста. */
   launchImpulse?: number;
 }
