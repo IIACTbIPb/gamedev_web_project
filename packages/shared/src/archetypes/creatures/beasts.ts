@@ -129,5 +129,6 @@ export const iceBear = {
   loot: [
     { itemId: 'iceClaw', chance: 0.4, quantity: 1 },
     { itemId: 'greaterPotion', chance: 0.18, quantity: 1 },
+    { itemId: 'demonSword20', chance: 0.02, quantity: 1 },
   ],
 } as const satisfies CreatureDefinition;

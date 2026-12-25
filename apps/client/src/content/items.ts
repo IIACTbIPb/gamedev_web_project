@@ -47,6 +47,11 @@ export const ITEM_VIEWS: Record<ItemId, ItemView> = {
     description: 'Тёмный клинок с рогатой гардой',
     symbol: '🗡️',
   },
+  demonSword20: {
+    name: 'Клинок костяного демона',
+    description: 'В гарде дремлет демон, рукоять из его же костей',
+    symbol: '⚔️',
+  },
   warriorArmor10: {
     name: 'Доспех багровой стали',
     description: 'Воронёная сталь с рогатыми наплечниками',

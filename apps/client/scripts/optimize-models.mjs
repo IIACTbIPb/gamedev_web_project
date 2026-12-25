@@ -151,6 +151,21 @@ const MODELS = [
       thickness: 0.65,
     },
   },
+  {
+    file: 'weapons/demon-sword.glb',
+    simplifyRatio: 0.12,
+    textureSize: 1024,
+    weapon: {
+      length: 2.1,
+      // Исходник лежит наискось, остриём вниз.
+      stand: { roll: 141.7, yaw: -90 },
+      handle: [
+        [0.1, -0.244],
+        [0.175, -0.242],
+      ],
+      thickness: 0.8,
+    },
+  },
 ];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

@@ -51,7 +51,7 @@ export const NPCS = {
     zoneId: 'village',
     at: [-14, 58.5],
     facing: [0, 54],
-    shop: ['crimsonSword10'],
+    shop: ['crimsonSword10', 'demonSword20'],
     refines: true,
   },
   gateGuard: {

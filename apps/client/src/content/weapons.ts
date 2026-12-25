@@ -18,4 +18,10 @@ export const WEAPON_VIEWS: Record<ItemIdInSlot<'weapon'>, WeaponView> = {
     sparks: ['#ffb347', '#ff6a2a', '#ffe2a8'],
     trail: '#6fdcee',
   },
+  demonSword20: {
+    url: '/weapons/demon-sword.glb',
+    glow: '#ff1f3a',
+    sparks: ['#ff5a3c', '#ff2447', '#ffd0b0'],
+    trail: '#ff6b5e',
+  },
 };

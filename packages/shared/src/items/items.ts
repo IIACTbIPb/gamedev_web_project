@@ -49,6 +49,15 @@ export const ITEMS = {
       modifiers: [{ stat: 'power', multiply: 1.3 }],
     },
   },
+  demonSword20: {
+    maxStack: 1,
+    value: 900,
+    equip: {
+      slot: 'weapon',
+      level: 20,
+      modifiers: [{ stat: 'power', multiply: 1.5 }],
+    },
+  },
 
   // Доспехи
   warriorArmor10: {

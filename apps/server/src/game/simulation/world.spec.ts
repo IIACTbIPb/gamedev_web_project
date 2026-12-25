@@ -24,6 +24,7 @@ import {
   getBuyPrice,
   getRefineCost,
   getSellPrice,
+  getStats,
   type RefineTarget,
 } from '@game/shared';
 import type { PlayerState } from './actors/player';
@@ -826,6 +827,23 @@ describe('World', () => {
         for (const id of ['warrior', 'stranger'])
           expect(game.world.getState(id)!.equipment).toEqual({ weapon });
         expect(game.world.getState('young')!.equipment).toEqual({});
+      });
+
+      it('следующий меч бьёт сильнее, но ждёт своего уровня', () => {
+        const game = createGame();
+        const inventory = [{ itemId: 'demonSword20' as const, quantity: 1 }];
+        game.enter('young', 'Warrior', at(0), { level: 19, inventory });
+        game.enter('grown', 'Warrior', at(3), { level: 20, inventory });
+        for (const id of ['young', 'grown'])
+          game.world.equip(id, 0, game.now());
+
+        const weapon = { itemId: 'demonSword20' as const, refine: 0 };
+        expect(game.world.getState('young')!.equipment).toEqual({});
+        expect(game.world.getState('grown')!.equipment).toEqual({ weapon });
+        const previous = { itemId: 'crimsonSword10' as const, refine: 0 };
+        const power = (worn: PlayerState['equipment']['weapon']) =>
+          getStats('Warrior', 20, [], { weapon: worn }).power;
+        expect(power(weapon)).toBeGreaterThan(power(previous));
       });
 
       it('занимает своё место: доспех остаётся надетым', () => {

@@ -1,5 +1,6 @@
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { readBody } from './skinned-body.mjs';
+import { paintMetal } from './weapon-metal.mjs';
 import { worldMatrix, worldRotation } from './skeleton.mjs';
 
 /**
@@ -26,22 +27,28 @@ const average = (points) =>
   points.reduce((sum, point) => sum.add(point), new Vector3()).divideScalar(points.length);
 
 /**
- * Ставит оружие из генератора рукоятью в начало координат. Генератор отдаёт его стоймя,
- * остриём вверх и плашмя к +x.
+ * Ставит оружие из генератора рукоятью в начало координат. Обычно генератор отдаёт его стоймя,
+ * остриём вверх и плашмя к +x; если нет — помогает `stand`. Если у модели нет карты металла,
+ * рисует её по цвету, см. weapon-metal.mjs.
  *
  * @param length  длина целиком, метры
  * @param handle  нижний и верхний концы рукояти по её середине: [высота, z] в долях высоты
  * @param edge    куда в исходнике смотрит лезвие: 1 — на +z, −1 — на −z
+ * @param stand   как поставить лежачий исходник: сначала `roll` вокруг z, потом `yaw` вокруг y,
+ *   градусы. Остальные размеры — уже в вертикальном положении
  * @param thickness во сколько раз изменить толщину: генератор лепит клинки пухлыми
  */
 export const forgeWeapon =
-  ({ length, handle, edge = 1, thickness = 1 }) =>
-  (document) => {
+  ({ length, handle, edge = 1, thickness = 1, stand: { roll = 0, yaw = 0 } = {} }) =>
+  async (document) => {
     const root = document.getRoot();
     const [scene] = root.listScenes();
     const node = root.listNodes().find((candidate) => candidate.getMesh());
     const mesh = node.getMesh();
-    const world = worldMatrix(node);
+    const world = new Matrix4()
+      .makeRotationY(yaw * DEGREES)
+      .multiply(new Matrix4().makeRotationZ(roll * DEGREES))
+      .multiply(worldMatrix(node));
     const primitives = mesh.listPrimitives();
     const points = primitives.flatMap((primitive) => {
       const position = primitive.getAttribute('POSITION');
@@ -76,7 +83,10 @@ export const forgeWeapon =
         attribute.setNormalized(false).setArray(new Float32Array(values.flat()));
       }
       primitive.setAttribute('TANGENT', null);
-      primitive.getMaterial()?.setMetallicFactor(METALLIC);
+    }
+    for (const material of root.listMaterials()) {
+      if (!material.getMetallicRoughnessTexture()) await paintMetal(document, material);
+      material.setMetallicFactor(METALLIC);
     }
 
     for (const child of scene.listChildren()) scene.removeChild(child);
