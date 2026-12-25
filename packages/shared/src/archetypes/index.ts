@@ -16,7 +16,10 @@ import { banditChief } from './creatures/banditChief';
 import {
   bear,
   boar,
+  dogLeader,
   frostWolf,
+  greyDog,
+  hungryDog,
   iceBear,
   snowLeopard,
   tiger,
@@ -50,6 +53,9 @@ export const RETIRED_CLASSES = {
 
 export const CREATURES = {
   WildDog: wildDog,
+  HungryDog: hungryDog,
+  GreyDog: greyDog,
+  DogLeader: dogLeader,
   Boar: boar,
   Wolf: wolf,
   FrostWolf: frostWolf,

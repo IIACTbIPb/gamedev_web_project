@@ -2,7 +2,7 @@ import type { CreatureId } from '@game/shared';
 import type { AnimationSettings } from '@/engine/animation/Animator';
 import { defineActorView } from '../types';
 
-/** Клипы, которые есть у всех зверей из `public/world/figures`. */
+/** Клипы, которые есть у всех зверей. */
 const BEAST_ANIMATIONS = {
   Idle: { loop: true, speed: 1, fade: 0.25 },
   Walk: { loop: true, speed: 1, fade: 0.25 },
@@ -15,7 +15,9 @@ const BEAST_ANIMATIONS = {
 
 interface BeastLook {
   name: string;
+  /** Файл из `public/world/figures` либо полный адрес, если модель сделана отдельно. */
   file: string;
+  coat?: string;
   /** Высота имени над землёй, метры. */
   height: number;
   scale?: number;
@@ -24,12 +26,17 @@ interface BeastLook {
   paw?: number;
 }
 
-const beast = <Id extends CreatureId>(id: Id, look: BeastLook) => {
-  const { name, file, height, scale, biteSound = '/sounds/attack.mp3', paw = 0.4 } = look;
+export const beast = <Id extends CreatureId>(id: Id, look: BeastLook) => {
+  const { name, file, coat, height, scale, biteSound = '/sounds/attack.mp3', paw = 0.4 } = look;
   return {
     id,
     name,
-    model: { url: `/world/figures/${file}.glb`, height, scale },
+    model: {
+      url: file.startsWith('/') ? file : `/world/figures/${file}.glb`,
+      height,
+      scale,
+      coat,
+    },
     // У четвероногого следы вдвое чаще и шире, чем у человека.
     footprint: { kind: 'paw', size: paw, stride: 0.75, spread: paw * 0.75 },
     animations: BEAST_ANIMATIONS,
@@ -39,9 +46,6 @@ const beast = <Id extends CreatureId>(id: Id, look: BeastLook) => {
     pounce: { name: 'Прыжок', animation: 'Pounce', sounds: ['/sounds/attack_2.mp3'] },
   } as const;
 };
-
-const dog = beast('WildDog', { name: 'Одичавший пёс', file: 'wildDog', height: 2 });
-export const wildDogView = defineActorView('WildDog', { ...dog, abilities: { primary: dog.bite } });
 
 const boar = beast('Boar', { name: 'Кабан', file: 'boar', height: 2.2 });
 export const boarView = defineActorView('Boar', { ...boar, abilities: { primary: boar.bite } });

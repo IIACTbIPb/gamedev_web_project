@@ -21,6 +21,50 @@ export const wildDog = {
   loot: [{ itemId: 'riceCake', chance: 0.12, quantity: 1 }],
 } as const satisfies CreatureDefinition;
 
+// Разновидности собак: модель у всех одна, отличаются окрасом и силой.
+
+export const hungryDog = {
+  stats: { maxHp: 66, moveSpeed: 5.4, power: 1, armor: 0 },
+  growth: { maxHp: 17, power: 0.14 },
+  abilities: { primary: bite(7, 1.4) },
+  leashRadius: 28,
+  xpReward: 19,
+  gold: [2, 6],
+  loot: [{ itemId: 'riceCake', chance: 0.15, quantity: 1 }],
+} as const satisfies CreatureDefinition;
+
+export const greyDog = {
+  stats: { maxHp: 78, moveSpeed: 5.6, power: 1, armor: 5 },
+  growth: { maxHp: 18, power: 0.14 },
+  abilities: { primary: bite(8, 1.4) },
+  leashRadius: 30,
+  xpReward: 23,
+  gold: [3, 8],
+  loot: [{ itemId: 'riceCake', chance: 0.18, quantity: 1 }],
+} as const satisfies CreatureDefinition;
+
+export const dogLeader = {
+  stats: { maxHp: 130, moveSpeed: 5.8, power: 1.1, armor: 10 },
+  growth: { maxHp: 22, power: 0.15 },
+  abilities: {
+    primary: bite(10, 1.4, 3),
+    skill1: {
+      delivery: { type: 'melee', range: 3.2, halfAngle: Math.PI / 3 },
+      effects: [{ type: 'damage', amount: 18 }],
+      cooldown: 8,
+      castTime: 0.8,
+      windup: 0.4,
+    },
+  },
+  leashRadius: 32,
+  xpReward: 48,
+  gold: [9, 18],
+  loot: [
+    { itemId: 'riceCake', chance: 0.4, quantity: 2 },
+    { itemId: 'healthPotion', chance: 0.25, quantity: 1 },
+  ],
+} as const satisfies CreatureDefinition;
+
 export const boar = {
   stats: { maxHp: 110, moveSpeed: 4.6, power: 1, armor: 15 },
   growth: { maxHp: 22, power: 0.14 },

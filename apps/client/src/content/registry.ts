@@ -10,9 +10,9 @@ import {
   iceBearView,
   snowLeopardView,
   tigerView,
-  wildDogView,
   wolfView,
 } from './creatures/beasts';
+import { dogLeaderView, greyDogView, hungryDogView, wildDogView } from './creatures/dogs';
 import { banditView } from './creatures/bandit';
 import { banditChiefView } from './creatures/banditChief';
 import { SWORD_ATTACK_VIEWS } from './swordAttack';
@@ -30,6 +30,9 @@ export const ACTOR_VIEWS: Record<ArchetypeId, AnyActorView> = {
   Ranger: rangerView,
   Rogue: rogueView,
   WildDog: wildDogView,
+  HungryDog: hungryDogView,
+  GreyDog: greyDogView,
+  DogLeader: dogLeaderView,
   Boar: boarView,
   Wolf: wolfView,
   Bear: bearView,

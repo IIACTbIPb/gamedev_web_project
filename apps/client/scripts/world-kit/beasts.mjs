@@ -415,34 +415,6 @@ const addClips = (f, { height: h, gait = 1 }) => {
   });
 };
 
-const wildDog = () =>
-  createBeast('wildDog', {
-    height: 1.12,
-    hind: -0.62,
-    front: 0.55,
-    body: { hips: [0.2, 0.24], belly: [0.19, 0.21], chest: [0.24, 0.31], sag: 0.03 },
-    neck: { r: 0.17, rise: 0.36, reach: 0.42 },
-    head: {
-      at: [1.5, 1.02],
-      size: 0.36,
-      muzzle: 0.26,
-      snout: 0.24,
-      drop: 0.18,
-      cheek: 0.9,
-      eyes: '#c98a2c',
-    },
-    ears: { spread: 0.26, width: 0.17, length: 0.44, tilt: 0.12, tip: 0.02 },
-    leg: {
-      shoulder: [0.11, 0.16],
-      thigh: [0.12, 0.2],
-      shin: 0.062,
-      paw: [0.085, 0.06, 0.12],
-      claws: 0.25,
-    },
-    tail: { end: [0.3, 0.42], r: [0.06, 0.08, 0.02] },
-    paint: coat({ back: '#6d4e30', side: '#a67c4c', belly: '#d8c19a' }),
-  });
-
 const wolfLike =
   (name, { eyes, paint, texture }) =>
   () =>
@@ -656,4 +628,4 @@ const snowLeopard = tigerLike('snowLeopard', {
   paint: coat({ back: '#c4c4c2', side: '#ebe9e4', belly: '#ffffff', pattern: rosettes }),
 });
 
-export const BEASTS = [wildDog, wolf, boar, bear, tiger, frostWolf, snowLeopard, iceBear];
+export const BEASTS = [wolf, boar, bear, tiger, frostWolf, snowLeopard, iceBear];

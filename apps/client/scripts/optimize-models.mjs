@@ -4,6 +4,7 @@
  * Запуск: pnpm --filter client assets:optimize
  * Новую модель достаточно положить в assets-src и добавить строку в MODELS.
  */
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
@@ -21,6 +22,8 @@ import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer
 import sharp from 'sharp';
 import { replaceHead } from './head.mjs';
 import { ATTACK_STEPS, PACE } from './attack.mjs';
+import { paintCoats } from './dog-coats.mjs';
+import { prepareDog } from './dog.mjs';
 import { addSharedParts, fitArmor } from './outfit.mjs';
 import { straightenHead } from './posture.mjs';
 import { prepareCharacter } from './prepare-character.mjs';
@@ -120,6 +123,8 @@ const WARRIOR = {
  * armor — доспех героя, см. outfit.mjs: `hero` — файл героя из этого же списка, его суставы,
  *   голова и стойка подставятся сами; `wrists` — где у доспеха запястья. Для открытой шеи
  *   укажите `collar: 'open'`, для кривых наплечников — `pauldrons`.
+ * dog — собака, см. dog.mjs: `height` — высота в холке. Окрасы, dog-coats.mjs, ложатся рядом с
+ *   моделью в папку с её именем.
  * weapon — оружие, см. weapon.mjs. Как его держит герой, задаёт `grip` в описании героя.
  */
 const MODELS = [
@@ -138,6 +143,7 @@ const MODELS = [
       pauldrons: { turn: 3.6, roll: 1.5, pitch: 2.6, forward: 0.0075, up: -0.0035 },
     },
   },
+  { file: 'creatures/dog.glb', simplifyRatio: 1, textureSize: 1024, dog: { height: 1.12 } },
   {
     file: 'weapons/crimson-sword.glb',
     simplifyRatio: 1,
@@ -200,7 +206,7 @@ const findHero = (file) => {
   return hero;
 };
 
-for (const { file, simplifyRatio, textureSize, character, armor, weapon } of MODELS) {
+for (const { file, simplifyRatio, textureSize, character, armor, dog, weapon } of MODELS) {
   if (only.length > 0 && !only.includes(file)) continue;
   const source = await readSource(file);
   const document = armor ? await readSource(armor.hero) : source;
@@ -209,6 +215,13 @@ for (const { file, simplifyRatio, textureSize, character, armor, weapon } of MOD
   if (character && heroHead)
     await document.transform(replaceHead(heroHead, { ...hero.newHead, head: hero.head }));
   if (weapon) await document.transform(forgeWeapon(weapon));
+  if (dog) {
+    const folder = path.join(root, 'public', file.replace('.glb', ''));
+    await mkdir(folder, { recursive: true });
+    for (const [name, image] of Object.entries(await paintCoats(document, textureSize)))
+      await writeFile(path.join(folder, `${name}.webp`), image);
+    await document.transform(prepareDog(dog), prune());
+  }
   if (armor) await document.transform(fitArmor(source, { ...armor, hero, heroHead }), prune());
 
   // Текстуры перекодируем первыми: у части исходников повреждены JPEG-маркеры,

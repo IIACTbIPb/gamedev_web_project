@@ -85,7 +85,9 @@ export const ZONES: Record<ZoneId, ZoneDefinition> = {
     spawners: [
       pack('dogs_road', 'WildDog', 1, [172, -58], 34, 5),
       pack('dogs_south', 'WildDog', 1, [42, 178], 26, 3),
-      pack('dogs_hills', 'WildDog', 2, [232, -18], 30, 4),
+      pack('dogs_hills', 'HungryDog', 2, [232, -18], 30, 4),
+      pack('dogs_ridge', 'GreyDog', 3, [226, -66], 24, 4),
+      pack('dog_leaders', 'DogLeader', 4, [238, -100], 16, 2, [1, 2]),
       pack('boars_fields', 'Boar', 3, [120, 180], 38, 5),
       pack('boars_crossroads', 'Boar', 3, [88, 262], 26, 3),
       pack('wolves_edge', 'Wolf', 4, [-34, 222], 26, 3),

@@ -1,7 +1,16 @@
 import { getArchetype, getStatus, type ArchetypeId, type Equipment } from '@game/shared';
 import { useGLTF } from '@react-three/drei';
+import { useLoader } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { Mesh, type Material, type Object3D } from 'three';
+import {
+  Mesh,
+  SRGBColorSpace,
+  TextureLoader,
+  type Material,
+  type MeshStandardMaterial,
+  type Object3D,
+  type Texture,
+} from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ARMOR_VIEWS } from '@/content/armor';
 import { getActorView } from '@/content/registry';
@@ -41,6 +50,25 @@ const cloneMaterials = (object: Object3D): Material[] => {
   return [...clones.values()];
 };
 
+/** Одинаково окрашенные звери делят один материал. */
+const coatMaterials = new WeakMap<Texture, MeshStandardMaterial>();
+
+/** Меняет модели окрас: развёртка та же, другая только текстура. */
+const wearCoat = (object: Object3D, coat: Texture): void =>
+  object.traverse((child) => {
+    if (!(child instanceof Mesh)) return;
+    let material = coatMaterials.get(coat);
+    if (!material) {
+      material = (child.material as MeshStandardMaterial).clone();
+      // В glTF начало текстуры сверху, а не снизу.
+      coat.flipY = false;
+      coat.colorSpace = SRGBColorSpace;
+      material.map = coat;
+      coatMaterials.set(coat, material);
+    }
+    child.material = material;
+  });
+
 const NOTHING: Equipment = {};
 
 /** Копия модели существа с собственным скелетом и аниматором, одетая и вооружённая. */
@@ -55,9 +83,11 @@ export const useActorModel = (
     (url) => url !== undefined,
   );
   const files = useGLTF(urls);
+  const [coat] = useLoader(TextureLoader, model.coat ? [model.coat] : []);
 
   const instance = useMemo<ActorModel>(() => {
     const object = cloneSkinned(files[0].scene);
+    if (coat) wearCoat(object, coat);
     // Снаряжение в списке последнее: сначала доспех, потом оружие.
     const gear = files.slice(files.length - Number(Boolean(armor)) - Number(Boolean(weapon)));
     const armorSkeleton = wearArmor(object, armor, armor && gear[0].scene);
@@ -84,7 +114,7 @@ export const useActorModel = (
         for (const material of ownMaterials) material.dispose();
       },
     };
-  }, [files, animations, id, armor, weapon]);
+  }, [files, coat, animations, id, armor, weapon]);
 
   useEffect(() => () => instance.dispose(), [instance]);
 
